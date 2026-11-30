@@ -27,13 +27,13 @@ ANATOMY_COLLECTIONS = [
     (16, "31-rasm, 32-rasm", "Uzunchoq miya va Miya bo'laklari", "anatomiya_collection_16.csv"),
     (17, "33-rasm, 34-rasm", "Bosh miya yadrolari va Qorinchalari", "anatomiya_collection_17.csv"),
     (18, "35-rasm, 36-rasm", "Miyacha va Eshitish a'zolari", "anatomiya_collection_18.csv"),
-    (19, "Anatomiya: Bosh miya nervlari (I-IV juftlar)", "Bosh miya nervlari (I-IV juftlar)", "anatomiya_bosh_miya_nervlari_1_4.csv"),
-    (20, "Anatomiya: Bosh miya nervlari (V va VII juftlar)", "Bosh miya nervlari (V va VII juftlar)", "anatomiya_bosh_miya_nervlari_5_7.csv"),
-    (21, "Anatomiya: Bosh miya nervlari (VIII-XII juftlar)", "Bosh miya nervlari (VIII-XII juftlar)", "anatomiya_bosh_miya_nervlari_8_12.csv"),
-    (22, "Anatomiya: O'tkazuvchi yo'llar", "Bosh va orqa miya o'tkazuvchi yo'llari", "anatomiya_otkazuvchi_yollar.csv"),
-    (23, "Anatomiya: Vegetativ nerv sistemasi", "Vegetativ (avtonom) nerv sistemasi", "anatomiya_vegetativ_nerv_sistemasi.csv"),
-    (24, "Anatomiya: Bosh miya qon tomirlari", "Bosh miya qon ta'minoti va qon tomirlari", "anatomiya_bosh_miya_qon_tomirlari.csv"),
-    (25, "Anatomiya: Oxirgi miya va bosh miya yarimsharlari", "Oxirgi miya va bosh miya yarimsharlari", "anatomiya_oxirgi_miya_yarimsharlar.csv"),
+    (19, "Anatomiya: 6-mavzu", "Oxirgi miya va bosh miya yarimsharlari", "anatomiya_mavzu_06.csv"),
+    (20, "Anatomiya: 7-mavzu", "Bosh miya qon tomirlari", "anatomiya_mavzu_07.csv"),
+    (21, "Anatomiya: 8-mavzu", "Bosh va orqa miya o'tkazuvchi yo'llari", "anatomiya_mavzu_08.csv"),
+    (22, "Anatomiya: 9-mavzu", "Bosh miya nervlari (I-IV juftlar)", "anatomiya_mavzu_09.csv"),
+    (23, "Anatomiya: 10-mavzu", "Bosh miya nervlari (V va VII juftlar)", "anatomiya_mavzu_10.csv"),
+    (24, "Anatomiya: 11-mavzu", "Bosh miya nervlari (VIII-XII juftlar)", "anatomiya_mavzu_11.csv"),
+    (25, "Anatomiya: 12-mavzu", "Vegetativ nerv sistemasi", "anatomiya_mavzu_12.csv"),
 ]
 
 MIKROBIOLOGIYA_COLLECTIONS = [
@@ -169,9 +169,25 @@ async def _seed_all_anatomy_collections(conn):
     # Step 1: Clean up old duplicate sample test if present
     await conn.execute("DELETE FROM quizzes WHERE title LIKE 'Anatomiya: Umurtqa va Dumg%aza suyaklari%'")
 
+    old_anatomy_mapping = {
+        "Anatomiya: 6-mavzu": ["Anatomiya: Oxirgi miya va bosh miya yarimsharlari"],
+        "Anatomiya: 7-mavzu": ["Anatomiya: Bosh miya qon tomirlari"],
+        "Anatomiya: 8-mavzu": ["Anatomiya: O'tkazuvchi yo'llar"],
+        "Anatomiya: 9-mavzu": ["Anatomiya: Bosh miya nervlari (I-IV juftlar)"],
+        "Anatomiya: 10-mavzu": ["Anatomiya: Bosh miya nervlari (V va VII juftlar)"],
+        "Anatomiya: 11-mavzu": ["Anatomiya: Bosh miya nervlari (VIII-XII juftlar)"],
+        "Anatomiya: 12-mavzu": ["Anatomiya: Vegetativ nerv sistemasi"],
+    }
+
     # Step 2: In-place update existing quizzes with new clean names
     for col_num, clean_title, topic, filename in ANATOMY_COLLECTIONS:
-        desc = f"{topic} mavzusidagi rentgen va anatomik rasmlar orqali tuzilmalarni aniqlash testi." if col_num <= 18 else f"Anatomiya fanidan {topic} mavzusidagi testlar to'plami."
+        desc = (
+            f"{topic} mavzusidagi rentgen va anatomik rasmlar orqali tuzilmalarni aniqlash testi."
+            if col_num <= 18
+            else f"Anatomiya fanidan {clean_title.replace('Anatomiya: ', '')}: {topic} mavzusidagi testlar to'plami."
+        )
+        for old_t in old_anatomy_mapping.get(clean_title, []):
+            await conn.execute("UPDATE quizzes SET title = ?, description = ? WHERE title = ?", (clean_title, desc, old_t))
         await conn.execute(
             """
             UPDATE quizzes 
