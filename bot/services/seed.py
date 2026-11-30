@@ -27,6 +27,13 @@ ANATOMY_COLLECTIONS = [
     (16, "31-rasm, 32-rasm", "Uzunchoq miya va Miya bo'laklari", "anatomiya_collection_16.csv"),
     (17, "33-rasm, 34-rasm", "Bosh miya yadrolari va Qorinchalari", "anatomiya_collection_17.csv"),
     (18, "35-rasm, 36-rasm", "Miyacha va Eshitish a'zolari", "anatomiya_collection_18.csv"),
+    (19, "Anatomiya: Bosh miya nervlari (I-IV juftlar)", "Bosh miya nervlari (I-IV juftlar)", "anatomiya_bosh_miya_nervlari_1_4.csv"),
+    (20, "Anatomiya: Bosh miya nervlari (V va VII juftlar)", "Bosh miya nervlari (V va VII juftlar)", "anatomiya_bosh_miya_nervlari_5_7.csv"),
+    (21, "Anatomiya: Bosh miya nervlari (VIII-XII juftlar)", "Bosh miya nervlari (VIII-XII juftlar)", "anatomiya_bosh_miya_nervlari_8_12.csv"),
+    (22, "Anatomiya: O'tkazuvchi yo'llar", "Bosh va orqa miya o'tkazuvchi yo'llari", "anatomiya_otkazuvchi_yollar.csv"),
+    (23, "Anatomiya: Vegetativ nerv sistemasi", "Vegetativ (avtonom) nerv sistemasi", "anatomiya_vegetativ_nerv_sistemasi.csv"),
+    (24, "Anatomiya: Bosh miya qon tomirlari", "Bosh miya qon ta'minoti va qon tomirlari", "anatomiya_bosh_miya_qon_tomirlari.csv"),
+    (25, "Anatomiya: Oxirgi miya va bosh miya yarimsharlari", "Oxirgi miya va bosh miya yarimsharlari", "anatomiya_oxirgi_miya_yarimsharlar.csv"),
 ]
 
 MIKROBIOLOGIYA_COLLECTIONS = [
@@ -164,6 +171,7 @@ async def _seed_all_anatomy_collections(conn):
 
     # Step 2: In-place update existing quizzes with new clean names
     for col_num, clean_title, topic, filename in ANATOMY_COLLECTIONS:
+        desc = f"{topic} mavzusidagi rentgen va anatomik rasmlar orqali tuzilmalarni aniqlash testi." if col_num <= 18 else f"Anatomiya fanidan {topic} mavzusidagi testlar to'plami."
         await conn.execute(
             """
             UPDATE quizzes 
@@ -172,7 +180,7 @@ async def _seed_all_anatomy_collections(conn):
             """,
             (
                 clean_title,
-                f"{topic} mavzusidagi rentgen va anatomik rasmlar orqali tuzilmalarni aniqlash testi.",
+                desc,
                 f"Anatomiya {col_num}:%",
                 f"{clean_title} (% ta savol)"
             )
@@ -206,8 +214,8 @@ async def _seed_all_anatomy_collections(conn):
                     "question": row["question"].strip(),
                     "option_a": row["option_a"].strip(),
                     "option_b": row["option_b"].strip(),
-                    "option_c": row["option_c"].strip(),
-                    "option_d": row["option_d"].strip(),
+                    "option_c": row.get("option_c", "").strip(),
+                    "option_d": row.get("option_d", "").strip(),
                     "correct_answer": row["correct_answer"].strip().upper(),
                     "explanation": row.get("explanation", "").strip(),
                     "topic": row.get("topic", "").strip(),
@@ -216,10 +224,11 @@ async def _seed_all_anatomy_collections(conn):
                     "image": row.get("image", "").strip() or None
                 })
 
+        desc = f"{topic} mavzusidagi rentgen va anatomik rasmlar orqali tuzilmalarni aniqlash testi." if col_num <= 18 else f"Anatomiya fanidan {topic} mavzusidagi testlar to'plami."
         quiz_id = await queries.create_quiz(
             conn,
             title=clean_title,
-            description=f"{topic} mavzusidagi rentgen va anatomik rasmlar orqali tuzilmalarni aniqlash testi.",
+            description=desc,
             category="Anatomiya",
             default_timer=25,
             shuffle_options=True,
