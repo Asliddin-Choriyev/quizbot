@@ -61,6 +61,15 @@ FIZIOLOGIYA_COLLECTIONS = [
 
 GISTOLOGIYA_COLLECTIONS = [
     (2, "Gistologiya: 2-mavzu", "Gistologiya fanidan 2-mavzu: Nafas olish sistemasi (1–130)", "gistologiya_mavzu_02.csv"),
+    (3, "Gistologiya: 3-mavzu", "Gistologiya fanidan 3-mavzu: Hazm sistemasi (Og'iz bo'shlig'i a'zolari) (1–129)", "gistologiya_mavzu_03.csv"),
+    (4, "Gistologiya: 4-mavzu", "Gistologiya fanidan 4-mavzu: Hazm sistemasi (Qizilo'ngach va me'da) (1–130)", "gistologiya_mavzu_04.csv"),
+    (5, "Gistologiya: 5-mavzu", "Gistologiya fanidan 5-mavzu: Hazm sistemasi (Ingichka va yo'g'on ichak) (1–130)", "gistologiya_mavzu_05.csv"),
+    (6, "Gistologiya: 6-mavzu", "Gistologiya fanidan 6-mavzu: Katta hazm bezlari (Jigar va me'da osti bezi) (1–129)", "gistologiya_mavzu_06.csv"),
+    (7, "Gistologiya: 7-mavzu", "Gistologiya fanidan 7-mavzu: Siydik ayiruv sistemasi (1–130)", "gistologiya_mavzu_07.csv"),
+    (8, "Gistologiya: 8-mavzu", "Gistologiya fanidan 8-mavzu: Erkaklar jinsiy sistemasi (1–127)", "gistologiya_mavzu_08.csv"),
+    (9, "Gistologiya: 9-mavzu", "Gistologiya fanidan 9-mavzu: Ayollar jinsiy sistemasi (1–128)", "gistologiya_mavzu_09.csv"),
+    (10, "Gistologiya: 10-mavzu", "Gistologiya fanidan 10-mavzu: Nerv sistemasi (1–130)", "gistologiya_mavzu_10.csv"),
+    (11, "Gistologiya: 11-mavzu", "Gistologiya fanidan 11-mavzu: Sezgi a'zolari (1–129)", "gistologiya_mavzu_11.csv"),
 ]
 
 async def apply_seeds(db: Database):
