@@ -75,8 +75,8 @@ GISTOLOGIYA_COLLECTIONS = [
     (7, "Gistologiya: 7-mavzu", "Gistologiya fanidan 7-mavzu: Siydik ayiruv sistemasi (1–130)", "gistologiya_mavzu_07.csv"),
     (8, "Gistologiya: 8-mavzu", "Gistologiya fanidan 8-mavzu: Erkaklar jinsiy sistemasi (1–127)", "gistologiya_mavzu_08.csv"),
     (9, "Gistologiya: 9-mavzu", "Gistologiya fanidan 9-mavzu: Ayollar jinsiy sistemasi (1–128)", "gistologiya_mavzu_09.csv"),
-    (10, "Gistologiya: 10-mavzu", "Gistologiya fanidan 10-mavzu: Nerv sistemasi (1–130)", "gistologiya_mavzu_10.csv"),
-    (11, "Gistologiya: 11-mavzu", "Gistologiya fanidan 11-mavzu: Sezgi a'zolari (1–129)", "gistologiya_mavzu_11.csv"),
+    (11, "Gistologiya: 11-mavzu", "Gistologiya fanidan 11-mavzu: Nerv sistemasi (1–130)", "gistologiya_mavzu_11.csv"),
+    (12, "Gistologiya: 12-mavzu", "Gistologiya fanidan 12-mavzu: Sezgi a'zolari (1–129)", "gistologiya_mavzu_12.csv"),
 ]
 
 async def apply_seeds(db: Database):
@@ -530,6 +530,32 @@ async def _seed_biochemistry_variantli(conn):
 async def _seed_all_histology_collections(conn):
     admin_id = config.ADMIN_IDS[0] if config.ADMIN_IDS else 5606522749
     collections_dir = config.DATA_DIR / "gistologiya_collections"
+
+    # Step 1: In-place update existing quizzes if 11 was 10 and 12 was 11
+    await conn.execute("""
+        UPDATE quizzes
+        SET title = 'Gistologiya: 12-mavzu',
+            description = 'Gistologiya fanidan 12-mavzu: Sezgi a''zolari (1–129)'
+        WHERE title = 'Gistologiya: 11-mavzu' AND description LIKE '%Sezgi a%zolari%'
+    """)
+    await conn.execute("""
+        UPDATE quizzes
+        SET title = 'Gistologiya: 11-mavzu',
+            description = 'Gistologiya fanidan 11-mavzu: Nerv sistemasi (1–130)'
+        WHERE title = 'Gistologiya: 10-mavzu' AND description LIKE '%Nerv sistemasi%'
+    """)
+    await conn.execute("""
+        UPDATE questions
+        SET topic = 'Gistologiya: 12-mavzu (Sezgi a''zolari)'
+        WHERE topic LIKE '%Sezgi a%zolari%'
+    """)
+    await conn.execute("""
+        UPDATE questions
+        SET topic = 'Gistologiya: 11-mavzu (Nerv sistemasi)'
+        WHERE topic LIKE '%10-mavzu (Nerv sistemasi)%'
+    """)
+    await conn.execute("DELETE FROM system_seeds WHERE seed_name = 'seed_gistologiya_mavzu_10_v1'")
+    await conn.commit()
 
     for col_num, clean_title, description, filename in GISTOLOGIYA_COLLECTIONS:
         seed_key = f"seed_gistologiya_mavzu_{col_num:02d}_v1"
