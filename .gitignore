@@ -8,9 +8,9 @@ venv/
 exports/
 imports/
 *.log
-data/*.db
 data/*.db-wal
 data/*.db-shm
+data/test_*.db
 data/backups/
 
 .env
