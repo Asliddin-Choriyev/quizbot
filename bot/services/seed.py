@@ -59,6 +59,10 @@ FIZIOLOGIYA_COLLECTIONS = [
     (12, "Normal fiziologiya: 12-mavzu", "Normal fiziologiya fanidan 12-mavzu: Nafas boshqarilishi (1–90)", "fiziologiya_mavzu_12.csv"),
 ]
 
+GISTOLOGIYA_COLLECTIONS = [
+    (2, "Gistologiya: 2-mavzu", "Gistologiya fanidan 2-mavzu: Nafas olish sistemasi (1–130)", "gistologiya_mavzu_02.csv"),
+]
+
 async def apply_seeds(db: Database):
     """
     Applies system seeds once safely.
@@ -79,6 +83,7 @@ async def apply_seeds(db: Database):
         await _seed_all_anatomy_collections(conn)
         await _seed_all_microbiology_collections(conn)
         await _seed_all_physiology_collections(conn)
+        await _seed_all_histology_collections(conn)
         await _seed_biochemistry_true_false(conn)
         await _seed_biochemistry_variantli(conn)
 
@@ -486,5 +491,63 @@ async def _seed_biochemistry_variantli(conn):
     await conn.execute("INSERT OR REPLACE INTO system_seeds (seed_name) VALUES (?)", (seed_key,))
     await conn.commit()
     logger.info(f"Successfully seeded quiz ID {quiz_id} ('{quiz_title}') with {inserted} questions.")
+
+
+async def _seed_all_histology_collections(conn):
+    admin_id = config.ADMIN_IDS[0] if config.ADMIN_IDS else 5606522749
+    collections_dir = config.DATA_DIR / "gistologiya_collections"
+
+    for col_num, clean_title, description, filename in GISTOLOGIYA_COLLECTIONS:
+        seed_key = f"seed_gistologiya_mavzu_{col_num:02d}_v1"
+
+        async with conn.execute("SELECT seed_name FROM system_seeds WHERE seed_name = ?", (seed_key,)) as cursor:
+            if await cursor.fetchone():
+                continue
+
+        async with conn.execute("SELECT id FROM quizzes WHERE title = ?", (clean_title,)) as cursor:
+            if await cursor.fetchone():
+                await conn.execute("INSERT OR REPLACE INTO system_seeds (seed_name) VALUES (?)", (seed_key,))
+                await conn.commit()
+                continue
+
+        csv_path = collections_dir / filename
+        if not csv_path.exists():
+            continue
+
+        questions_data = []
+        with open(csv_path, mode="r", encoding="utf-8-sig") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                questions_data.append({
+                    "question": row["question"].strip(),
+                    "option_a": row["option_a"].strip(),
+                    "option_b": row["option_b"].strip(),
+                    "option_c": row.get("option_c", "").strip(),
+                    "option_d": row.get("option_d", "").strip(),
+                    "correct_answer": row["correct_answer"].strip().upper(),
+                    "explanation": row.get("explanation", "").strip(),
+                    "topic": row.get("topic", "").strip(),
+                    "difficulty": row.get("difficulty", "Medium").strip(),
+                    "timer": int(row.get("timer", 25)) if row.get("timer") else 25,
+                    "image": row.get("image", "").strip() or None
+                })
+
+        quiz_id = await queries.create_quiz(
+            conn,
+            title=clean_title,
+            description=description,
+            category="Gistologiya",
+            default_timer=25,
+            shuffle_options=True,
+            show_explanation=True,
+            pass_percentage=70,
+            is_published=True,
+            created_by=admin_id
+        )
+
+        inserted = await queries.bulk_insert_questions(conn, quiz_id, questions_data)
+        await conn.execute("INSERT OR REPLACE INTO system_seeds (seed_name) VALUES (?)", (seed_key,))
+        await conn.commit()
+        logger.info(f"Successfully seeded quiz ID {quiz_id} ('{clean_title}') with {inserted} questions.")
 
 
