@@ -435,20 +435,32 @@ async def handle_inline_query(inline_query: InlineQuery, db: Database, lang: str
         return
 
     query = inline_query.query.strip().lower()
+    offset = int(inline_query.offset) if inline_query.offset and inline_query.offset.isdigit() else 0
+    page_size = 50
+
     async with db.get_connection() as conn:
-        quizzes = await queries.list_quizzes(conn, published_only=True, limit=20)
+        quizzes = await queries.list_quizzes(conn, published_only=True, limit=1000)
+
+    matched = []
+    for q in quizzes:
+        if query:
+            clean_q = query.replace("quiz_", "")
+            if (
+                str(q.id) != clean_q
+                and query not in q.title.lower()
+                and query not in (q.category or "").lower()
+            ):
+                continue
+        matched.append(q)
+
+    page_quizzes = matched[offset:offset + page_size]
+    next_offset = str(offset + page_size) if (offset + page_size) < len(matched) else ""
 
     bot_info = await inline_query.bot.get_me()
     bot_name = bot_info.username or "quizzes_makerbot"
 
     results = []
-    for q in quizzes:
-        # Match query by ID or title substring
-        if query:
-            clean_q = query.replace("quiz_", "")
-            if str(q.id) != clean_q and query not in q.title.lower():
-                continue
-
+    for q in page_quizzes:
         text = (
             f"🎲 <b>“{escape_html(q.title)}”</b>\n"
             f"{escape_html(q.description or '')}\n\n"
@@ -476,4 +488,4 @@ async def handle_inline_query(inline_query: InlineQuery, db: Database, lang: str
             )
         )
 
-    await inline_query.answer(results, cache_time=1, is_personal=True)
+    await inline_query.answer(results, cache_time=1, is_personal=True, next_offset=next_offset)
