@@ -27,20 +27,20 @@ ANATOMY_COLLECTIONS = [
     (16, "31-rasm, 32-rasm", "Uzunchoq miya va Miya bo'laklari", "anatomiya_collection_16.csv"),
     (17, "33-rasm, 34-rasm", "Bosh miya yadrolari va Qorinchalari", "anatomiya_collection_17.csv"),
     (18, "35-rasm, 36-rasm", "Miyacha va Eshitish a'zolari", "anatomiya_collection_18.csv"),
-    (19, "Anatomiya: 6-mavzu", "Oxirgi miya va bosh miya yarimsharlari", "anatomiya_mavzu_06.csv"),
-    (20, "Anatomiya: 7-mavzu", "Bosh miya qon tomirlari", "anatomiya_mavzu_07.csv"),
-    (21, "Anatomiya: 8-mavzu", "Bosh va orqa miya o'tkazuvchi yo'llari", "anatomiya_mavzu_08.csv"),
-    (22, "Anatomiya: 9-mavzu", "Bosh miya nervlari (I-IV juftlar)", "anatomiya_mavzu_09.csv"),
-    (23, "Anatomiya: 10-mavzu", "Bosh miya nervlari (V va VII juftlar)", "anatomiya_mavzu_10.csv"),
-    (24, "Anatomiya: 11-mavzu", "Bosh miya nervlari (VIII-XII juftlar)", "anatomiya_mavzu_11.csv"),
-    (25, "Anatomiya: 12-mavzu", "Vegetativ nerv sistemasi", "anatomiya_mavzu_12.csv"),
-    (26, "Anatomiya: Orqa miya va bo'yin-yelka chigallari", "Orqa miya nervlari, bo'yin va yelka chigallari", "anatomiya_orqa_miya_chigallari.csv"),
-    (27, "Anatomiya: Bel va dumg'aza chigallari", "Bel va dumg'aza chigallari", "anatomiya_bel_dumgaza_chigallari.csv"),
-    (28, "Anatomiya: Uzunchoq miya, ko'prik va miyacha", "Uzunchoq miya, miya ko'prigi va miyacha", "anatomiya_uzunchoq_miya_miyacha.csv"),
-    (29, "Anatomiya: O'rta va oraliq miya", "O'rta miya va oraliq miya", "anatomiya_orta_oraliq_miya.csv"),
-    (30, "Anatomiya: Ko'ruv analizatori", "Ko'ruv analizatori (Ko'z)", "anatomiya_koruv_analizatori.csv"),
-    (31, "Anatomiya: Eshituv analizatori", "Eshituv analizatori (Quloq)", "anatomiya_eshituv_analizatori.csv"),
-    (32, "Anatomiya: Teri, hid va ta'm bilish", "Teri, sut bezi, hid va ta'm bilish analizatorlari", "anatomiya_teri_hid_tam.csv"),
+    (19, "Anatomiya: 1-mavzu", "Oxirgi miya va bosh miya yarimsharlari", "anatomiya_mavzu_01.csv"),
+    (20, "Anatomiya: 2-mavzu", "Bosh miya qon tomirlari", "anatomiya_mavzu_02.csv"),
+    (21, "Anatomiya: 3-mavzu", "Bosh va orqa miya o'tkazuvchi yo'llari", "anatomiya_mavzu_03.csv"),
+    (22, "Anatomiya: 4-mavzu", "Bosh miya nervlari (I-IV juftlar)", "anatomiya_mavzu_04.csv"),
+    (23, "Anatomiya: 5-mavzu", "Bosh miya nervlari (V va VII juftlar)", "anatomiya_mavzu_05.csv"),
+    (24, "Anatomiya: 6-mavzu", "Bosh miya nervlari (VIII-XII juftlar)", "anatomiya_mavzu_06.csv"),
+    (25, "Anatomiya: 7-mavzu", "Vegetativ nerv sistemasi", "anatomiya_mavzu_07.csv"),
+    (26, "Anatomiya: 8-mavzu", "Orqa miya nervlari, bo'yin va yelka chigallari", "anatomiya_mavzu_08.csv"),
+    (27, "Anatomiya: 9-mavzu", "Bel va dumg'aza chigallari", "anatomiya_mavzu_09.csv"),
+    (28, "Anatomiya: 10-mavzu", "Uzunchoq miya, miya ko'prigi va miyacha", "anatomiya_mavzu_10.csv"),
+    (29, "Anatomiya: 11-mavzu", "O'rta miya va oraliq miya", "anatomiya_mavzu_11.csv"),
+    (30, "Anatomiya: 12-mavzu", "Ko'ruv analizatori (Ko'z)", "anatomiya_mavzu_12.csv"),
+    (31, "Anatomiya: 13-mavzu", "Eshituv analizatori (Quloq)", "anatomiya_mavzu_13.csv"),
+    (32, "Anatomiya: 14-mavzu", "Teri, sut bezi, hid va ta'm bilish analizatorlari", "anatomiya_mavzu_14.csv"),
 ]
 
 MIKROBIOLOGIYA_COLLECTIONS = [
@@ -176,26 +176,13 @@ async def _seed_all_anatomy_collections(conn):
     # Step 1: Clean up old duplicate sample test if present
     await conn.execute("DELETE FROM quizzes WHERE title LIKE 'Anatomiya: Umurtqa va Dumg%aza suyaklari%'")
 
-    old_anatomy_mapping = {
-        "Anatomiya: 6-mavzu": ["Anatomiya: Oxirgi miya va bosh miya yarimsharlari"],
-        "Anatomiya: 7-mavzu": ["Anatomiya: Bosh miya qon tomirlari"],
-        "Anatomiya: 8-mavzu": ["Anatomiya: O'tkazuvchi yo'llar"],
-        "Anatomiya: 9-mavzu": ["Anatomiya: Bosh miya nervlari (I-IV juftlar)"],
-        "Anatomiya: 10-mavzu": ["Anatomiya: Bosh miya nervlari (V va VII juftlar)"],
-        "Anatomiya: 11-mavzu": ["Anatomiya: Bosh miya nervlari (VIII-XII juftlar)"],
-        "Anatomiya: 12-mavzu": ["Anatomiya: Vegetativ nerv sistemasi"],
-    }
-
-    # Step 2: In-place update existing quizzes with new clean names
+    # Step 2: In-place update existing quizzes with clean names
     for col_num, clean_title, topic, filename in ANATOMY_COLLECTIONS:
-        if col_num <= 18:
-            desc = f"{topic} mavzusidagi rentgen va anatomik rasmlar orqali tuzilmalarni aniqlash testi."
-        elif col_num <= 25:
-            desc = f"Anatomiya fanidan {clean_title.replace('Anatomiya: ', '')}: {topic} mavzusidagi testlar to'plami."
-        else:
-            desc = f"Anatomiya fanidan {topic} mavzusidagi testlar to'plami."
-        for old_t in old_anatomy_mapping.get(clean_title, []):
-            await conn.execute("UPDATE quizzes SET title = ?, description = ? WHERE title = ?", (clean_title, desc, old_t))
+        desc = (
+            f"{topic} mavzusidagi rentgen va anatomik rasmlar orqali tuzilmalarni aniqlash testi."
+            if col_num <= 18
+            else f"Anatomiya fanidan {clean_title.replace('Anatomiya: ', '')}: {topic} mavzusidagi testlar to'plami."
+        )
         await conn.execute(
             """
             UPDATE quizzes 
@@ -248,12 +235,11 @@ async def _seed_all_anatomy_collections(conn):
                     "image": row.get("image", "").strip() or None
                 })
 
-        if col_num <= 18:
-            desc = f"{topic} mavzusidagi rentgen va anatomik rasmlar orqali tuzilmalarni aniqlash testi."
-        elif col_num <= 25:
-            desc = f"Anatomiya fanidan {clean_title.replace('Anatomiya: ', '')}: {topic} mavzusidagi testlar to'plami."
-        else:
-            desc = f"Anatomiya fanidan {topic} mavzusidagi testlar to'plami."
+        desc = (
+            f"{topic} mavzusidagi rentgen va anatomik rasmlar orqali tuzilmalarni aniqlash testi."
+            if col_num <= 18
+            else f"Anatomiya fanidan {clean_title.replace('Anatomiya: ', '')}: {topic} mavzusidagi testlar to'plami."
+        )
         quiz_id = await queries.create_quiz(
             conn,
             title=clean_title,
