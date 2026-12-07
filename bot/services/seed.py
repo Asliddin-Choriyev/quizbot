@@ -34,6 +34,13 @@ ANATOMY_COLLECTIONS = [
     (23, "Anatomiya: 10-mavzu", "Bosh miya nervlari (V va VII juftlar)", "anatomiya_mavzu_10.csv"),
     (24, "Anatomiya: 11-mavzu", "Bosh miya nervlari (VIII-XII juftlar)", "anatomiya_mavzu_11.csv"),
     (25, "Anatomiya: 12-mavzu", "Vegetativ nerv sistemasi", "anatomiya_mavzu_12.csv"),
+    (26, "Anatomiya: Orqa miya va bo'yin-yelka chigallari", "Orqa miya nervlari, bo'yin va yelka chigallari", "anatomiya_orqa_miya_chigallari.csv"),
+    (27, "Anatomiya: Bel va dumg'aza chigallari", "Bel va dumg'aza chigallari", "anatomiya_bel_dumgaza_chigallari.csv"),
+    (28, "Anatomiya: Uzunchoq miya, ko'prik va miyacha", "Uzunchoq miya, miya ko'prigi va miyacha", "anatomiya_uzunchoq_miya_miyacha.csv"),
+    (29, "Anatomiya: O'rta va oraliq miya", "O'rta miya va oraliq miya", "anatomiya_orta_oraliq_miya.csv"),
+    (30, "Anatomiya: Ko'ruv analizatori", "Ko'ruv analizatori (Ko'z)", "anatomiya_koruv_analizatori.csv"),
+    (31, "Anatomiya: Eshituv analizatori", "Eshituv analizatori (Quloq)", "anatomiya_eshituv_analizatori.csv"),
+    (32, "Anatomiya: Teri, hid va ta'm bilish", "Teri, sut bezi, hid va ta'm bilish analizatorlari", "anatomiya_teri_hid_tam.csv"),
 ]
 
 MIKROBIOLOGIYA_COLLECTIONS = [
@@ -181,11 +188,12 @@ async def _seed_all_anatomy_collections(conn):
 
     # Step 2: In-place update existing quizzes with new clean names
     for col_num, clean_title, topic, filename in ANATOMY_COLLECTIONS:
-        desc = (
-            f"{topic} mavzusidagi rentgen va anatomik rasmlar orqali tuzilmalarni aniqlash testi."
-            if col_num <= 18
-            else f"Anatomiya fanidan {clean_title.replace('Anatomiya: ', '')}: {topic} mavzusidagi testlar to'plami."
-        )
+        if col_num <= 18:
+            desc = f"{topic} mavzusidagi rentgen va anatomik rasmlar orqali tuzilmalarni aniqlash testi."
+        elif col_num <= 25:
+            desc = f"Anatomiya fanidan {clean_title.replace('Anatomiya: ', '')}: {topic} mavzusidagi testlar to'plami."
+        else:
+            desc = f"Anatomiya fanidan {topic} mavzusidagi testlar to'plami."
         for old_t in old_anatomy_mapping.get(clean_title, []):
             await conn.execute("UPDATE quizzes SET title = ?, description = ? WHERE title = ?", (clean_title, desc, old_t))
         await conn.execute(
@@ -240,7 +248,12 @@ async def _seed_all_anatomy_collections(conn):
                     "image": row.get("image", "").strip() or None
                 })
 
-        desc = f"{topic} mavzusidagi rentgen va anatomik rasmlar orqali tuzilmalarni aniqlash testi." if col_num <= 18 else f"Anatomiya fanidan {topic} mavzusidagi testlar to'plami."
+        if col_num <= 18:
+            desc = f"{topic} mavzusidagi rentgen va anatomik rasmlar orqali tuzilmalarni aniqlash testi."
+        elif col_num <= 25:
+            desc = f"Anatomiya fanidan {clean_title.replace('Anatomiya: ', '')}: {topic} mavzusidagi testlar to'plami."
+        else:
+            desc = f"Anatomiya fanidan {topic} mavzusidagi testlar to'plami."
         quiz_id = await queries.create_quiz(
             conn,
             title=clean_title,
