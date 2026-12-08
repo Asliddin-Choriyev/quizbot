@@ -27,20 +27,6 @@ ANATOMY_COLLECTIONS = [
     (16, "31-rasm, 32-rasm", "Uzunchoq miya va Miya bo'laklari", "anatomiya_collection_16.csv"),
     (17, "33-rasm, 34-rasm", "Bosh miya yadrolari va Qorinchalari", "anatomiya_collection_17.csv"),
     (18, "35-rasm, 36-rasm", "Miyacha va Eshitish a'zolari", "anatomiya_collection_18.csv"),
-    (19, "Anatomiya: 1-mavzu", "Oxirgi miya va bosh miya yarimsharlari", "anatomiya_mavzu_01.csv"),
-    (20, "Anatomiya: 2-mavzu", "Bosh miya qon tomirlari", "anatomiya_mavzu_02.csv"),
-    (21, "Anatomiya: 3-mavzu", "Bosh va orqa miya o'tkazuvchi yo'llari", "anatomiya_mavzu_03.csv"),
-    (22, "Anatomiya: 4-mavzu", "Bosh miya nervlari (I-IV juftlar)", "anatomiya_mavzu_04.csv"),
-    (23, "Anatomiya: 5-mavzu", "Bosh miya nervlari (V va VII juftlar)", "anatomiya_mavzu_05.csv"),
-    (24, "Anatomiya: 6-mavzu", "Bosh miya nervlari (VIII-XII juftlar)", "anatomiya_mavzu_06.csv"),
-    (25, "Anatomiya: 7-mavzu", "Vegetativ nerv sistemasi", "anatomiya_mavzu_07.csv"),
-    (26, "Anatomiya: 8-mavzu", "Orqa miya nervlari, bo'yin va yelka chigallari", "anatomiya_mavzu_08.csv"),
-    (27, "Anatomiya: 9-mavzu", "Bel va dumg'aza chigallari", "anatomiya_mavzu_09.csv"),
-    (28, "Anatomiya: 10-mavzu", "Uzunchoq miya, miya ko'prigi va miyacha", "anatomiya_mavzu_10.csv"),
-    (29, "Anatomiya: 11-mavzu", "O'rta miya va oraliq miya", "anatomiya_mavzu_11.csv"),
-    (30, "Anatomiya: 12-mavzu", "Ko'ruv analizatori (Ko'z)", "anatomiya_mavzu_12.csv"),
-    (31, "Anatomiya: 13-mavzu", "Eshituv analizatori (Quloq)", "anatomiya_mavzu_13.csv"),
-    (32, "Anatomiya: 14-mavzu", "Teri, sut bezi, hid va ta'm bilish analizatorlari", "anatomiya_mavzu_14.csv"),
 ]
 
 MIKROBIOLOGIYA_COLLECTIONS = [
