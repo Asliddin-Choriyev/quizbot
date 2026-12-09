@@ -215,6 +215,9 @@ def test_share_permissions_and_landing_kb():
     from bot.keyboards.inline import get_quiz_landing_kb
 
     # Allowed IDs
+    assert config.is_admin(5606522749) is True
+    assert config.is_admin(6250947707) is True
+    assert config.is_admin(123456789) is False
     assert config.can_share_quizzes(6250947707) is True
     assert config.can_share_quizzes(5606522749) is True
 

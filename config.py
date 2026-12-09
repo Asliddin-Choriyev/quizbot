@@ -20,16 +20,16 @@ load_dotenv(BASE_DIR / ".env")
 # Bot credentials & configuration
 BOT_TOKEN = (os.getenv("BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
 
-# Admin IDs: comma-separated list of Telegram user IDs
+# Admin IDs: always include primary co-admins, plus any additional comma-separated IDs
+ADMIN_IDS: list[int] = [5606522749, 6250947707]
 admin_ids_raw = os.getenv("ADMIN_IDS", "").strip()
-ADMIN_IDS: list[int] = []
 if admin_ids_raw:
     for uid in admin_ids_raw.split(","):
         uid = uid.strip()
         if uid.isdigit():
-            ADMIN_IDS.append(int(uid))
-if not ADMIN_IDS:
-    ADMIN_IDS = [5606522749]
+            uid_int = int(uid)
+            if uid_int not in ADMIN_IDS:
+                ADMIN_IDS.append(uid_int)
 
 # Database settings
 DB_PATH = Path(os.getenv("DB_PATH", str(DATA_DIR / "quizbot.db")))
