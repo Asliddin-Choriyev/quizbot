@@ -67,12 +67,12 @@ async def _deny_unauthorized(event: TelegramObject, user_id: int):
                 "🔒 <b>Kirish yopiq (shaxsiy bot)</b>\n\n"
                 "Sizda ushbu botdan foydalanish uchun ruxsat yo'q.\n"
                 f"🆔 Sizning Telegram ID: <code>{user_id}</code>\n\n"
-                "Ruxsat olish uchun ID raqamingizni adminga yuboring.",
+                "Ruxsat olish uchun ID raqamingizni @nodira_usmonovna1506 ga yuboring.",
                 parse_mode="HTML"
             )
         elif event.callback_query:
             await event.callback_query.answer(
-                "🔒 Sizda ushbu botdan foydalanish uchun ruxsat yo'q.",
+                "🔒 Sizda ruxsat yo'q. Ruxsat olish uchun @nodira_usmonovna1506 ga yozing.",
                 show_alert=True
             )
         elif event.inline_query:
