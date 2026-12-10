@@ -82,17 +82,15 @@ async def handle_start(message: Message, command: CommandObject, db: Database, l
                     pass_percentage=quiz.pass_percentage,
                     shuffle_status=t("enabled" if quiz.shuffle_options else "disabled", lang)
                 )
-                can_share = config.can_share_quizzes(message.from_user.id)
-                kb = get_quiz_landing_kb(quiz.id, bot_info.username, lang=lang, can_share=can_share)
-                await message.answer(text, reply_markup=kb, parse_mode="HTML")
+                kb = get_quiz_landing_kb(quiz.id, bot_info.username, lang=lang)
+                await message.answer(text, reply_markup=kb, parse_mode="HTML", protect_content=True)
                 return
         except ValueError:
             pass
 
     # Standard welcome
     text = t("welcome_title", lang)
-    can_share = config.can_share_quizzes(message.from_user.id)
-    kb = get_main_menu_kb(lang=lang, is_admin=is_admin, can_share=can_share)
+    kb = get_main_menu_kb(lang=lang, is_admin=is_admin)
     await message.answer(text, reply_markup=kb, parse_mode="HTML")
 
 @router.message(Command("help"))
@@ -105,16 +103,6 @@ async def handle_language_command(message: Message, lang: str = "uz"):
 
 @router.message(Command("quizzes"))
 async def handle_quizzes_command(message: Message, db: Database, lang: str = "uz"):
-    if not config.can_share_quizzes(message.from_user.id):
-        text = (
-            "🔒 <b>Testlar shaxsiy (private)</b>\n\n"
-            "Botdagi testlar ochiq ro'yxatda mavjud emas. Testlarni faqat o'qituvchi yuborgan maxsus havola (link) orqali ishlashingiz mumkin."
-            if lang == "uz" else
-            "🔒 <b>Quizzes are Private</b>\n\nQuizzes cannot be browsed publicly. You can only access a quiz via an official invitation link."
-        )
-        await message.answer(text, parse_mode="HTML")
-        return
-
     async with db.get_connection() as conn:
         quizzes = await queries.list_quizzes(conn, published_only=True, offset=0, limit=6)
         total = await queries.count_quizzes(conn, published_only=True)
@@ -196,8 +184,7 @@ async def process_profile_name(message: Message, state: FSMContext, lang: str = 
     if message.text and (message.text == t("btn_cancel", lang) or message.text.lower() in ("/cancel", "cancel")):
         await state.clear()
         await message.answer(t("profile_edit_cancelled", lang), reply_markup=ReplyKeyboardRemove(), parse_mode="HTML")
-        can_share = config.can_share_quizzes(message.from_user.id)
-        await message.answer(t("welcome_title", lang), reply_markup=get_main_menu_kb(lang=lang, is_admin=is_admin, can_share=can_share), parse_mode="HTML")
+        await message.answer(t("welcome_title", lang), reply_markup=get_main_menu_kb(lang=lang, is_admin=is_admin), parse_mode="HTML")
         return
 
     name = message.text.strip() if message.text else ""
@@ -219,8 +206,7 @@ async def process_profile_group(message: Message, state: FSMContext, lang: str =
     if message.text and (message.text == t("btn_cancel", lang) or message.text.lower() in ("/cancel", "cancel")):
         await state.clear()
         await message.answer(t("profile_edit_cancelled", lang), reply_markup=ReplyKeyboardRemove(), parse_mode="HTML")
-        can_share = config.can_share_quizzes(message.from_user.id)
-        await message.answer(t("welcome_title", lang), reply_markup=get_main_menu_kb(lang=lang, is_admin=is_admin, can_share=can_share), parse_mode="HTML")
+        await message.answer(t("welcome_title", lang), reply_markup=get_main_menu_kb(lang=lang, is_admin=is_admin), parse_mode="HTML")
         return
 
     group_val = None
@@ -241,8 +227,7 @@ async def process_profile_phone(message: Message, state: FSMContext, db: Databas
     if message.text and (message.text == t("btn_cancel", lang) or message.text.lower() in ("/cancel", "cancel")):
         await state.clear()
         await message.answer(t("profile_edit_cancelled", lang), reply_markup=ReplyKeyboardRemove(), parse_mode="HTML")
-        can_share = config.can_share_quizzes(message.from_user.id)
-        await message.answer(t("welcome_title", lang), reply_markup=get_main_menu_kb(lang=lang, is_admin=is_admin, can_share=can_share), parse_mode="HTML")
+        await message.answer(t("welcome_title", lang), reply_markup=get_main_menu_kb(lang=lang, is_admin=is_admin), parse_mode="HTML")
         return
 
     phone_val = None
@@ -278,8 +263,7 @@ async def process_profile_phone(message: Message, state: FSMContext, db: Databas
 @router.callback_query(F.data == "main:menu")
 async def cb_main_menu(callback: CallbackQuery, lang: str = "uz", is_admin: bool = False):
     text = t("welcome_title", lang)
-    can_share = config.can_share_quizzes(callback.from_user.id)
-    kb = get_main_menu_kb(lang=lang, is_admin=is_admin, can_share=can_share)
+    kb = get_main_menu_kb(lang=lang, is_admin=is_admin)
     try:
         await callback.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
     except Exception:
@@ -299,8 +283,7 @@ async def cb_set_language(callback: CallbackQuery, db: Database, is_admin: bool 
 
     await callback.answer(t("language_changed", new_lang), show_alert=True)
     text = t("welcome_title", new_lang)
-    can_share = config.can_share_quizzes(callback.from_user.id)
-    kb = get_main_menu_kb(lang=new_lang, is_admin=is_admin, can_share=can_share)
+    kb = get_main_menu_kb(lang=new_lang, is_admin=is_admin)
     try:
         await callback.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
     except Exception:
@@ -308,13 +291,6 @@ async def cb_set_language(callback: CallbackQuery, db: Database, is_admin: bool 
 
 @router.callback_query(F.data.startswith("quizzes:list:"))
 async def cb_quiz_list(callback: CallbackQuery, db: Database, lang: str = "uz"):
-    if not config.can_share_quizzes(callback.from_user.id):
-        await callback.answer(
-            "🔒 Testlar ro'yxati shaxsiy. Faqat havola orqali kirish mumkin.",
-            show_alert=True
-        )
-        return
-
     page = int(callback.data.split(":")[2])
     limit = 6
     offset = page * limit
@@ -358,14 +334,13 @@ async def cb_quiz_view(callback: CallbackQuery, db: Database, lang: str = "uz", 
         pass_percentage=quiz.pass_percentage,
         shuffle_status=t("enabled" if quiz.shuffle_options else "disabled", lang)
     )
-    can_share = config.can_share_quizzes(callback.from_user.id)
-    kb = get_quiz_landing_kb(quiz.id, bot_info.username, lang=lang, can_share=can_share)
+    kb = get_quiz_landing_kb(quiz.id, bot_info.username, lang=lang)
     try:
         await callback.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
     except Exception as e:
         logger.error(f"Error editing message in cb_quiz_view: {e}")
         try:
-            await callback.message.answer(text, reply_markup=kb, parse_mode="HTML")
+            await callback.message.answer(text, reply_markup=kb, parse_mode="HTML", protect_content=True)
         except Exception as e2:
             logger.error(f"Error answering message in cb_quiz_view: {e2}")
     finally:
@@ -423,69 +398,11 @@ async def cb_quiz_leaderboard(callback: CallbackQuery, db: Database, lang: str =
 
 @router.inline_query()
 async def handle_inline_query(inline_query: InlineQuery, db: Database, lang: str = "uz"):
-    if not config.can_share_quizzes(inline_query.from_user.id):
-        switch_text = "⛔️ Testlarni ulashish faqat ruxsat etilganlar uchun" if lang == "uz" else "⛔️ Quiz sharing is restricted"
-        await inline_query.answer(
-            results=[],
-            cache_time=1,
-            is_personal=True,
-            switch_pm_text=switch_text,
-            switch_pm_parameter="restricted"
-        )
-        return
-
-    query = inline_query.query.strip().lower()
-    offset = int(inline_query.offset) if inline_query.offset and inline_query.offset.isdigit() else 0
-    page_size = 50
-
-    async with db.get_connection() as conn:
-        quizzes = await queries.list_quizzes(conn, published_only=True, limit=1000)
-
-    matched = []
-    for q in quizzes:
-        if query:
-            clean_q = query.replace("quiz_", "")
-            if (
-                str(q.id) != clean_q
-                and query not in q.title.lower()
-                and query not in (q.category or "").lower()
-            ):
-                continue
-        matched.append(q)
-
-    page_quizzes = matched[offset:offset + page_size]
-    next_offset = str(offset + page_size) if (offset + page_size) < len(matched) else ""
-
-    bot_info = await inline_query.bot.get_me()
-    bot_name = bot_info.username or "quizzes_makerbot"
-
-    results = []
-    for q in page_quizzes:
-        text = (
-            f"🎲 <b>“{escape_html(q.title)}”</b>\n"
-            f"{escape_html(q.description or '')}\n\n"
-            f"🖋 <i>{q.question_count} ta savol · ⏱ {q.default_timer} soniya</i>"
-        )
-
-        start_text = "Bu testni boshlash" if lang == "uz" else "Start this quiz"
-
-        kb = InlineKeyboardMarkup(inline_keyboard=[
-            [
-                InlineKeyboardButton(text=start_text, url=f"https://t.me/{bot_name}?start=quiz_{q.id}")
-            ]
-        ])
-
-        results.append(
-            InlineQueryResultArticle(
-                id=f"quiz_{q.id}",
-                title=f"🎲 {q.title}",
-                description=f"🖋 {q.question_count} ta savol · ⏱ {q.default_timer} soniya",
-                input_message_content=InputTextMessageContent(
-                    message_text=text,
-                    parse_mode="HTML"
-                ),
-                reply_markup=kb
-            )
-        )
-
-    await inline_query.answer(results, cache_time=1, is_personal=True, next_offset=next_offset)
+    switch_text = "⛔️ Testlarni ulashish o'chirilgan" if lang == "uz" else "⛔️ Quiz sharing is disabled"
+    await inline_query.answer(
+        results=[],
+        cache_time=1,
+        is_personal=True,
+        switch_pm_text=switch_text,
+        switch_pm_parameter="restricted"
+    )

@@ -110,6 +110,7 @@ async def apply_seeds(db: Database):
         await _seed_all_histology_collections(conn)
         await _seed_biochemistry_true_false(conn)
         await _seed_biochemistry_variantli(conn)
+        await _seed_initial_allowed_users(conn)
 
 async def _seed_oqsillar(conn):
     seed_key = "seed_oqsillar_85_v2"
@@ -609,5 +610,45 @@ async def _seed_all_histology_collections(conn):
         await conn.execute("INSERT OR REPLACE INTO system_seeds (seed_name) VALUES (?)", (seed_key,))
         await conn.commit()
         logger.info(f"Successfully seeded quiz ID {quiz_id} ('{clean_title}') with {inserted} questions.")
+
+
+INITIAL_ALLOWED_USER_IDS = [
+    1990112990,
+    7819546644,
+    7110308532,
+    8853564720,
+    7825742001,
+    967878474,
+    2041869179,
+    5477135033,
+    6481388422,
+    819288369,
+    8395395287,
+    5889632289,
+    7491837326,
+    2145453614,
+    7568654451,
+    5334337379,
+    8889506239,
+    904991598,
+    7419585853,
+    6348836608,
+    8127736168,
+]
+
+
+async def _seed_initial_allowed_users(conn):
+    seed_key = "seed_initial_allowed_users_v1"
+    async with conn.execute("SELECT seed_name FROM system_seeds WHERE seed_name = ?", (seed_key,)) as cursor:
+        if await cursor.fetchone():
+            return
+
+    admin_id = config.ADMIN_IDS[0] if config.ADMIN_IDS else 5606522749
+    for uid in INITIAL_ALLOWED_USER_IDS:
+        await queries.add_allowed_user(conn, uid, added_by=admin_id)
+
+    await conn.execute("INSERT OR REPLACE INTO system_seeds (seed_name) VALUES (?)", (seed_key,))
+    await conn.commit()
+    logger.info(f"Seeded {len(INITIAL_ALLOWED_USER_IDS)} initial allowed user IDs.")
 
 

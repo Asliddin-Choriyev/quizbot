@@ -150,6 +150,13 @@ CREATE TABLE IF NOT EXISTS group_answers (
     UNIQUE(competition_id, question_id, user_id)
 );
 
+CREATE TABLE IF NOT EXISTS allowed_users (
+    telegram_id INTEGER PRIMARY KEY,
+    note TEXT,
+    added_by INTEGER,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Indices for performance
 CREATE INDEX IF NOT EXISTS idx_users_telegram_id ON users(telegram_id);
 CREATE INDEX IF NOT EXISTS idx_quizzes_published ON quizzes(is_published);

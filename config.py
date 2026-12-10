@@ -44,17 +44,17 @@ def is_admin(user_id: int) -> bool:
     """Check if a telegram user ID has administrator privileges."""
     return user_id in ADMIN_IDS
 
-# Allowed Share IDs: only these telegram users are allowed to share quizzes
-ALLOWED_SHARE_IDS: set[int] = {6250947707, 5606522749}
-share_ids_raw = os.getenv("ALLOWED_SHARE_IDS", "").strip()
-if share_ids_raw:
-    for uid in share_ids_raw.split(","):
+# Allowed User IDs: only admins and these whitelisted Telegram IDs can access the bot
+ALLOWED_USER_IDS: set[int] = set()
+allowed_users_raw = os.getenv("ALLOWED_USER_IDS", "").strip()
+if allowed_users_raw:
+    for uid in allowed_users_raw.split(","):
         uid = uid.strip()
         if uid.isdigit():
-            ALLOWED_SHARE_IDS.add(int(uid))
+            ALLOWED_USER_IDS.add(int(uid))
 
-def can_share_quizzes(user_id: int | None) -> bool:
-    """Check if a telegram user ID is permitted to share quizzes."""
+def is_allowed_user(user_id: int | None) -> bool:
+    """Check if a telegram user ID is permitted to enter and use the private bot."""
     if not user_id:
         return False
-    return user_id in ALLOWED_SHARE_IDS
+    return (user_id in ADMIN_IDS) or (user_id in ALLOWED_USER_IDS)

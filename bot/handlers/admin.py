@@ -1,4 +1,5 @@
 import os
+import re
 import uuid
 import logging
 from pathlib import Path
@@ -27,7 +28,8 @@ from bot.keyboards.inline import (
     get_admin_users_kb,
     get_admin_user_detail_kb,
     get_admin_user_delete_confirm_kb,
-    get_admin_clear_users_confirm_kb
+    get_admin_clear_users_confirm_kb,
+    get_admin_whitelist_kb
 )
 from bot.services.importer import (
     parse_import_file,
@@ -67,6 +69,9 @@ class CustomTimerStates(StatesGroup):
 
 class ImportFileStates(StatesGroup):
     waiting_file = State()
+
+class WhitelistStates(StatesGroup):
+    waiting_ids = State()
 
 # Guard: Ensure only admins can execute these handlers
 @router.message(Command("admin"))
@@ -894,3 +899,153 @@ async def cb_admin_export_users(callback: CallbackQuery, db: Database, is_admin:
         caption=caption,
         parse_mode="HTML"
     )
+
+# ==========================================
+# ALLOWED USER IDS (WHITELIST) MANAGEMENT
+# ==========================================
+
+def _format_whitelist_text(db_users: list, lang: str = "uz") -> str:
+    admins_str = ", ".join(f"<code>{uid}</code>" for uid in config.ADMIN_IDS)
+    static_str = ", ".join(f"<code>{uid}</code>" for uid in sorted(config.ALLOWED_USER_IDS - set(config.ADMIN_IDS)))
+    if lang == "uz":
+        lines = [
+            "🔐 <b>Botdan foydalanishga ruxsat etilgan ID lar</b>\n",
+            f"👑 <b>Adminlar:</b> {admins_str}",
+        ]
+        if static_str:
+            lines.append(f"📌 <b>Asosiy ro'yxat (config):</b> {static_str}")
+        lines.append(f"\n📋 <b>Admin panel orqali qo'shilganlar ({len(db_users)} ta):</b>")
+        if not db_users:
+            lines.append("<i>Hozircha qo'shilgan ID yo'q.</i>")
+        else:
+            lines.append("<i>O'chirish uchun pastdagi kerakli ID tugmasini bosing:</i>")
+        return "\n".join(lines)
+
+    lines = [
+        "🔐 <b>Allowed User IDs</b>\n",
+        f"👑 <b>Admins:</b> {admins_str}",
+    ]
+    if static_str:
+        lines.append(f"📌 <b>Static list (config):</b> {static_str}")
+    lines.append(f"\n📋 <b>Added via Admin Panel ({len(db_users)}):</b>")
+    if not db_users:
+        lines.append("<i>No dynamic IDs added yet.</i>")
+    else:
+        lines.append("<i>Click an ID button below to remove access:</i>")
+    return "\n".join(lines)
+
+@router.callback_query(F.data.startswith("adm:whitelist:"))
+async def cb_admin_whitelist(callback: CallbackQuery, db: Database, is_admin: bool = False, lang: str = "uz"):
+    if not is_admin:
+        await callback.answer(t("admin_not_authorized", lang), show_alert=True)
+        return
+
+    page = int(callback.data.split(":")[2])
+    async with db.get_connection() as conn:
+        db_users = await queries.list_allowed_users(conn)
+
+    text = _format_whitelist_text(db_users, lang=lang)
+    kb = get_admin_whitelist_kb(db_users, page=page, lang=lang)
+    try:
+        await callback.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
+    except Exception:
+        await callback.message.answer(text, reply_markup=kb, parse_mode="HTML")
+    await callback.answer()
+
+@router.callback_query(F.data == "adm:wl_add")
+async def cb_admin_wl_add(callback: CallbackQuery, state: FSMContext, is_admin: bool = False, lang: str = "uz"):
+    if not is_admin:
+        await callback.answer(t("admin_not_authorized", lang), show_alert=True)
+        return
+
+    await state.set_state(WhitelistStates.waiting_ids)
+    prompt = (
+        "➕ <b>Ruxsat beriladigan Telegram ID raqam(lar)ni yuboring</b>\n\n"
+        "Bitta yoki bir nechta ID ni vergul, probel yoki yangi qator bilan yuborishingiz mumkin.\n"
+        "<i>Misol:</i>\n"
+        "<code>123456789\n987654321 - Aliyev Vali</code>\n\n"
+        "Bekor qilish uchun /cancel yozing."
+        if lang == "uz" else
+        "➕ <b>Send Telegram User ID(s) to allow</b>\n\n"
+        "You can send one or multiple IDs separated by commas, spaces, or newlines.\n"
+        "Send /cancel to abort."
+    )
+    await callback.message.answer(prompt, parse_mode="HTML")
+    await callback.answer()
+
+@router.message(WhitelistStates.waiting_ids)
+async def process_admin_wl_add(message: Message, state: FSMContext, db: Database, is_admin: bool = False, lang: str = "uz"):
+    if not is_admin:
+        await state.clear()
+        return
+
+    raw = (message.text or "").strip()
+    if raw.lower() in ("/cancel", "cancel", "bekor"):
+        await state.clear()
+        await message.answer("❌ Bekor qilindi." if lang == "uz" else "❌ Cancelled.")
+        return
+
+    entries: list[tuple[int, str | None]] = []
+    seen_ids: set[int] = set()
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        m = re.match(r"^(\d{5,15})\s*[-:,]?\s*(.+)$", line)
+        if m and not re.fullmatch(r"[\d\s,]+", line):
+            uid = int(m.group(1))
+            note = m.group(2).strip()[:80]
+            if uid not in seen_ids:
+                seen_ids.add(uid)
+                entries.append((uid, note))
+        else:
+            for num_str in re.findall(r"\b\d{5,15}\b", line):
+                uid = int(num_str)
+                if uid not in seen_ids:
+                    seen_ids.add(uid)
+                    entries.append((uid, None))
+
+    if not entries:
+        await message.reply(
+            "⚠️ Hech qanday to'g'ri Telegram ID topilmadi (kamida 5 xonali raqam kiriting) yoki /cancel yuboring."
+            if lang == "uz" else
+            "⚠️ No valid Telegram IDs found. Send numeric IDs or /cancel."
+        )
+        return
+
+    await state.clear()
+    async with db.get_connection() as conn:
+        for uid, note in entries:
+            await queries.add_allowed_user(conn, uid, added_by=message.from_user.id, note=note)
+        db_users = await queries.list_allowed_users(conn)
+
+    added_msg = (
+        f"✅ <b>{len(entries)}</b> ta ID ruxsatli ro'yxatga qo'shildi.\n\n"
+        if lang == "uz" else
+        f"✅ Added <b>{len(entries)}</b> user ID(s) to the allowlist.\n\n"
+    )
+    text = added_msg + _format_whitelist_text(db_users, lang=lang)
+    kb = get_admin_whitelist_kb(db_users, page=0, lang=lang)
+    await message.answer(text, reply_markup=kb, parse_mode="HTML")
+
+@router.callback_query(F.data.startswith("adm:wl_del:"))
+async def cb_admin_wl_del(callback: CallbackQuery, db: Database, is_admin: bool = False, lang: str = "uz"):
+    if not is_admin:
+        await callback.answer(t("admin_not_authorized", lang), show_alert=True)
+        return
+
+    uid = int(callback.data.split(":")[2])
+    async with db.get_connection() as conn:
+        await queries.remove_allowed_user(conn, uid)
+        db_users = await queries.list_allowed_users(conn)
+
+    await callback.answer(
+        f"🗑 {uid} ro'yxatdan o'chirildi." if lang == "uz" else f"🗑 Removed {uid}.",
+        show_alert=True
+    )
+    text = _format_whitelist_text(db_users, lang=lang)
+    kb = get_admin_whitelist_kb(db_users, page=0, lang=lang)
+    try:
+        await callback.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
+    except Exception:
+        await callback.message.answer(text, reply_markup=kb, parse_mode="HTML")

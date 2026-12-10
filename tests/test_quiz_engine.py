@@ -210,60 +210,125 @@ async def test_quiz_engine_manual_pause(tmp_path: Path):
     send_msg_kwargs = mock_bot.send_message.call_args.kwargs
     assert "Pauza" in send_msg_kwargs.get("text", "") or "to'xtatildi" in send_msg_kwargs.get("text", "")
 
-def test_share_permissions_and_landing_kb():
+def test_private_whitelist_and_disabled_share_keyboards():
     import config
-    from bot.keyboards.inline import get_quiz_landing_kb
+    from bot.keyboards.inline import (
+        get_quiz_landing_kb, get_main_menu_kb, get_quiz_completed_kb, get_admin_menu_kb
+    )
 
-    # Allowed IDs
+    # Admins always allowed
     assert config.is_admin(5606522749) is True
     assert config.is_admin(6250947707) is True
     assert config.is_admin(123456789) is False
-    assert config.can_share_quizzes(6250947707) is True
-    assert config.can_share_quizzes(5606522749) is True
+    assert config.is_allowed_user(5606522749) is True
+    assert config.is_allowed_user(6250947707) is True
 
-    # Unauthorized IDs
-    assert config.can_share_quizzes(123456789) is False
-    assert config.can_share_quizzes(999999999) is False
-    assert config.can_share_quizzes(None) is False
+    # Unauthorized IDs denied by static check
+    assert config.is_allowed_user(123456789) is False
+    assert config.is_allowed_user(999999999) is False
+    assert config.is_allowed_user(None) is False
 
-    # Normal student landing keyboard (cannot share)
-    kb_student = get_quiz_landing_kb(quiz_id=1, bot_username="testbot", can_share=False)
-    student_callbacks = [btn.callback_data for row in kb_student.inline_keyboard for btn in row if btn.callback_data]
-    student_switches = [btn.switch_inline_query for row in kb_student.inline_keyboard for btn in row if btn.switch_inline_query is not None]
-    assert "quiz:start:1" in student_callbacks
-    assert len(student_switches) == 0  # No share button!
+    # Quiz landing keyboard: no share button, no startgroup URL, back goes to quizzes list
+    kb_landing = get_quiz_landing_kb(quiz_id=1, bot_username="testbot")
+    landing_callbacks = [btn.callback_data for row in kb_landing.inline_keyboard for btn in row if btn.callback_data]
+    landing_switches = [btn.switch_inline_query for row in kb_landing.inline_keyboard for btn in row if btn.switch_inline_query is not None]
+    landing_urls = [btn.url for row in kb_landing.inline_keyboard for btn in row if btn.url]
+    assert "quiz:start:1" in landing_callbacks
+    assert "quizzes:list:0" in landing_callbacks
+    assert len(landing_switches) == 0
+    assert not any("startgroup" in url for url in landing_urls)
 
-    # Authorized user landing keyboard (can share)
-    kb_auth = get_quiz_landing_kb(quiz_id=1, bot_username="testbot", can_share=True)
-    auth_switches = [btn.switch_inline_query for row in kb_auth.inline_keyboard for btn in row if btn.switch_inline_query is not None]
-    assert len(auth_switches) == 1
-    assert auth_switches[0] == "1"
+    # Main menu tests: quizzes list visible for all authorized users
+    menu_user = get_main_menu_kb(is_admin=False)
+    menu_user_cbs = [btn.callback_data for row in menu_user.inline_keyboard for btn in row if btn.callback_data]
+    assert "quizzes:list:0" in menu_user_cbs
+    assert "adm:menu" not in menu_user_cbs
 
-    # Verify "Guruhda testni boshlash" (startgroup) is hidden for students, but available for authorized users
-    all_student_urls = [btn.url for row in kb_student.inline_keyboard for btn in row if btn.url]
-    all_auth_urls = [btn.url for row in kb_auth.inline_keyboard for btn in row if btn.url]
-    assert not any("startgroup" in url for url in all_student_urls)
-    assert any("startgroup" in url for url in all_auth_urls)
+    menu_admin = get_main_menu_kb(is_admin=True)
+    menu_admin_cbs = [btn.callback_data for row in menu_admin.inline_keyboard for btn in row if btn.callback_data]
+    assert "quizzes:list:0" in menu_admin_cbs
+    assert "adm:menu" in menu_admin_cbs
 
-    # Main menu tests
-    from bot.keyboards.inline import get_main_menu_kb, get_quiz_completed_kb
-    menu_student = get_main_menu_kb(can_share=False)
-    menu_student_cbs = [btn.callback_data for row in menu_student.inline_keyboard for btn in row if btn.callback_data]
-    assert "quizzes:list:0" not in menu_student_cbs  # Quizzes list hidden for regular users
-
-    menu_auth = get_main_menu_kb(can_share=True)
-    menu_auth_cbs = [btn.callback_data for row in menu_auth.inline_keyboard for btn in row if btn.callback_data]
-    assert "quizzes:list:0" in menu_auth_cbs  # Quizzes list visible for authorized IDs
+    # Admin menu has whitelist management button
+    adm_kb = get_admin_menu_kb()
+    adm_cbs = [btn.callback_data for row in adm_kb.inline_keyboard for btn in row if btn.callback_data]
+    assert "adm:whitelist:0" in adm_cbs
 
     # Completed quiz keyboard tests
-    completed_student = get_quiz_completed_kb(session_id=1, quiz_id=1, can_share=False)
-    completed_student_cbs = [btn.callback_data for row in completed_student.inline_keyboard for btn in row if btn.callback_data]
-    assert "quizzes:list:0" not in completed_student_cbs
-    assert "main:menu" in completed_student_cbs
+    completed_kb = get_quiz_completed_kb(session_id=1, quiz_id=1)
+    completed_cbs = [btn.callback_data for row in completed_kb.inline_keyboard for btn in row if btn.callback_data]
+    assert "quizzes:list:0" in completed_cbs
 
-    completed_auth = get_quiz_completed_kb(session_id=1, quiz_id=1, can_share=True)
-    completed_auth_cbs = [btn.callback_data for row in completed_auth.inline_keyboard for btn in row if btn.callback_data]
-    assert "quizzes:list:0" in completed_auth_cbs
+
+@pytest.mark.asyncio
+async def test_auth_middleware_blocks_unauthorized_and_allows_whitelisted(tmp_path: Path):
+    from aiogram.types import Update, Message, Chat, User as TgUser
+    from bot.middlewares.auth import UserMiddleware
+
+    test_db = Database(tmp_path / "auth_test.db")
+    await test_db.init()
+
+    mw = UserMiddleware()
+    called = []
+
+    async def dummy_handler(event, data):
+        called.append(data.get("is_admin"))
+        return "OK"
+
+    def make_update(uid: int):
+        msg = MagicMock(spec=Message)
+        msg.chat = MagicMock(spec=Chat)
+        msg.chat.type = "private"
+        msg.answer = AsyncMock()
+        upd = MagicMock(spec=Update)
+        upd.message = msg
+        upd.callback_query = None
+        upd.inline_query = None
+        return upd, TgUser(id=uid, is_bot=False, first_name="Test")
+
+    # 1. Unauthorized ID blocked
+    upd_unauth, tg_unauth = make_update(111222333)
+    res1 = await mw(dummy_handler, upd_unauth, {"event_from_user": tg_unauth, "db": test_db})
+    assert res1 is None
+    assert len(called) == 0
+    assert upd_unauth.message.answer.called
+
+    # 2. Add to DB whitelist -> allowed
+    async with test_db.get_connection() as conn:
+        await queries.add_allowed_user(conn, 111222333, added_by=5606522749, note="Student")
+        assert await queries.is_user_whitelisted(conn, 111222333) is True
+        listed = await queries.list_allowed_users(conn)
+        assert any(r["telegram_id"] == 111222333 for r in listed)
+
+    upd_ok, tg_ok = make_update(111222333)
+    res2 = await mw(dummy_handler, upd_ok, {"event_from_user": tg_ok, "db": test_db})
+    assert res2 == "OK"
+    assert called == [False]
+
+    # 3. Remove from DB whitelist -> blocked again
+    async with test_db.get_connection() as conn:
+        removed = await queries.remove_allowed_user(conn, 111222333)
+        assert removed is True
+        assert await queries.is_user_whitelisted(conn, 111222333) is False
+
+    upd_revoked, tg_revoked = make_update(111222333)
+    res3 = await mw(dummy_handler, upd_revoked, {"event_from_user": tg_revoked, "db": test_db})
+    assert res3 is None
+    assert len(called) == 1
+
+    # 4. Initial allowed users seed populates all 21 configured IDs cleanly once
+    from bot.services.seed import INITIAL_ALLOWED_USER_IDS, _seed_initial_allowed_users
+    assert len(INITIAL_ALLOWED_USER_IDS) == 21
+    assert len(set(INITIAL_ALLOWED_USER_IDS)) == 21
+    async with test_db.get_connection() as conn:
+        await conn.execute(
+            "CREATE TABLE IF NOT EXISTS system_seeds (seed_name TEXT PRIMARY KEY, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)"
+        )
+        await _seed_initial_allowed_users(conn)
+        for uid in INITIAL_ALLOWED_USER_IDS:
+            assert await queries.is_user_whitelisted(conn, uid) is True
+
+
 
 
 

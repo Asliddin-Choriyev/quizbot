@@ -1116,3 +1116,59 @@ async def get_all_results_for_export(conn: aiosqlite.Connection, quiz_id: int) -
     ) as cursor:
         rows = await cursor.fetchall()
         return [dict(r) for r in rows]
+
+# ==========================================
+# ALLOWED USERS (WHITELIST) QUERIES
+# ==========================================
+
+async def is_user_whitelisted(conn: aiosqlite.Connection, telegram_id: int) -> bool:
+    async with conn.execute(
+        "SELECT 1 FROM allowed_users WHERE telegram_id = ? LIMIT 1",
+        (telegram_id,)
+    ) as cursor:
+        return (await cursor.fetchone()) is not None
+
+async def add_allowed_user(
+    conn: aiosqlite.Connection,
+    telegram_id: int,
+    added_by: Optional[int] = None,
+    note: Optional[str] = None
+) -> bool:
+    async with conn.execute(
+        """
+        INSERT INTO allowed_users (telegram_id, note, added_by)
+        VALUES (?, ?, ?)
+        ON CONFLICT(telegram_id) DO UPDATE SET
+            note = COALESCE(excluded.note, allowed_users.note),
+            added_by = COALESCE(excluded.added_by, allowed_users.added_by)
+        """,
+        (telegram_id, note, added_by)
+    ):
+        await conn.commit()
+    return True
+
+async def remove_allowed_user(conn: aiosqlite.Connection, telegram_id: int) -> bool:
+    async with conn.execute("DELETE FROM allowed_users WHERE telegram_id = ?", (telegram_id,)) as cursor:
+        await conn.commit()
+        return cursor.rowcount > 0
+
+async def list_allowed_users(conn: aiosqlite.Connection) -> List[Dict[str, Any]]:
+    conn.row_factory = aiosqlite.Row
+    async with conn.execute(
+        """
+        SELECT
+            a.telegram_id,
+            a.note,
+            a.added_by,
+            a.created_at,
+            u.username,
+            u.first_name,
+            u.last_name,
+            u.real_name
+        FROM allowed_users a
+        LEFT JOIN users u ON u.telegram_id = a.telegram_id
+        ORDER BY a.created_at DESC, a.telegram_id ASC
+        """
+    ) as cursor:
+        rows = await cursor.fetchall()
+        return [dict(r) for r in rows]
