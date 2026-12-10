@@ -16,6 +16,7 @@ from bot.database import queries
 from bot.keyboards.inline import (
     get_main_menu_kb,
     get_language_kb,
+    get_subject_list_kb,
     get_quiz_list_kb,
     get_quiz_landing_kb,
     get_profile_kb
@@ -82,7 +83,9 @@ async def handle_start(message: Message, command: CommandObject, db: Database, l
                     pass_percentage=quiz.pass_percentage,
                     shuffle_status=t("enabled" if quiz.shuffle_options else "disabled", lang)
                 )
-                kb = get_quiz_landing_kb(quiz.id, bot_info.username, lang=lang)
+                subj_slug = config.get_subject_slug_by_category(quiz.category)
+                back_cb = f"subj:{subj_slug}:0" if subj_slug else "quizzes:list:0"
+                kb = get_quiz_landing_kb(quiz.id, bot_info.username, lang=lang, back_cb=back_cb)
                 await message.answer(text, reply_markup=kb, parse_mode="HTML", protect_content=True)
                 return
         except ValueError:
@@ -104,15 +107,14 @@ async def handle_language_command(message: Message, lang: str = "uz"):
 @router.message(Command("quizzes"))
 async def handle_quizzes_command(message: Message, db: Database, lang: str = "uz"):
     async with db.get_connection() as conn:
-        quizzes = await queries.list_quizzes(conn, published_only=True, offset=0, limit=6)
-        total = await queries.count_quizzes(conn, published_only=True)
+        counts = await queries.get_published_category_counts(conn)
 
-    if not quizzes:
-        await message.answer(t("no_quizzes_available", lang), parse_mode="HTML")
-        return
-
-    text = t("quiz_list_title", lang)
-    kb = get_quiz_list_kb(quizzes, page=0, total_count=total, page_size=6, lang=lang)
+    text = (
+        "📚 <b>Fanlar ro'yxati</b>\n\nKerakli fanni tanlang:"
+        if lang == "uz" else
+        "📚 <b>Subjects</b>\n\nChoose a subject:"
+    )
+    kb = get_subject_list_kb(config.SUBJECTS, counts, lang=lang)
     await message.answer(text, reply_markup=kb, parse_mode="HTML")
 
 @router.message(Command("myresults"))
@@ -291,20 +293,98 @@ async def cb_set_language(callback: CallbackQuery, db: Database, is_admin: bool 
 
 @router.callback_query(F.data.startswith("quizzes:list:"))
 async def cb_quiz_list(callback: CallbackQuery, db: Database, lang: str = "uz"):
-    page = int(callback.data.split(":")[2])
-    limit = 6
-    offset = page * limit
+    async with db.get_connection() as conn:
+        counts = await queries.get_published_category_counts(conn)
+
+    text = (
+        "📚 <b>Fanlar ro'yxati</b>\n\nKerakli fanni tanlang:"
+        if lang == "uz" else
+        "📚 <b>Subjects</b>\n\nChoose a subject:"
+    )
+    kb = get_subject_list_kb(config.SUBJECTS, counts, lang=lang)
+    try:
+        await callback.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
+    except Exception:
+        await callback.message.answer(text, reply_markup=kb, parse_mode="HTML")
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("subj:"))
+async def cb_subject_quizzes(callback: CallbackQuery, db: Database, lang: str = "uz"):
+    parts = callback.data.split(":")
+    slug = parts[1]
+    page = int(parts[2]) if len(parts) > 2 else 0
+
+    subj = config.get_subject_by_slug(slug)
+    if not subj:
+        await callback.answer("Fan topilmadi.", show_alert=True)
+        return
+    _, display_name, db_cat = subj
 
     async with db.get_connection() as conn:
-        quizzes = await queries.list_quizzes(conn, published_only=True, offset=offset, limit=limit)
-        total = await queries.count_quizzes(conn, published_only=True)
+        all_quizzes = await queries.list_quizzes_by_category(conn, db_cat, published_only=True)
 
-    if not quizzes and page == 0:
+    if not all_quizzes:
+        empty_msg = (
+            f"⏳ {display_name} fani bo'yicha testlar tez orada qo'shiladi!"
+            if lang == "uz" else
+            f"⏳ Quizzes for {display_name} will be added soon!"
+        )
+        await callback.answer(empty_msg, show_alert=True)
+        return
+
+    limit = 8
+    offset = page * limit
+    page_quizzes = all_quizzes[offset:offset + limit]
+    total = len(all_quizzes)
+
+    text = (
+        f"📖 <b>{escape_html(display_name)}</b> ({total} ta test)\n\nKerakli testni tanlang:"
+        if lang == "uz" else
+        f"📖 <b>{escape_html(display_name)}</b> ({total} quizzes)\n\nSelect a quiz:"
+    )
+    kb = get_quiz_list_kb(
+        page_quizzes,
+        page=page,
+        total_count=total,
+        page_size=limit,
+        lang=lang,
+        subject_prefix=f"subj:{slug}"
+    )
+    try:
+        await callback.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
+    except Exception:
+        await callback.message.answer(text, reply_markup=kb, parse_mode="HTML")
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("subjcat:"))
+async def cb_extra_subject_quizzes(callback: CallbackQuery, db: Database, lang: str = "uz"):
+    parts = callback.data.split(":")
+    cat_name = parts[1]
+    page = int(parts[2]) if len(parts) > 2 else 0
+
+    async with db.get_connection() as conn:
+        all_quizzes = await queries.list_quizzes_by_category(conn, cat_name, published_only=True)
+
+    if not all_quizzes:
         await callback.answer(t("no_quizzes_available", lang), show_alert=True)
         return
 
-    text = t("quiz_list_title", lang)
-    kb = get_quiz_list_kb(quizzes, page=page, total_count=total, page_size=limit, lang=lang)
+    limit = 8
+    offset = page * limit
+    page_quizzes = all_quizzes[offset:offset + limit]
+    total = len(all_quizzes)
+
+    text = f"📁 <b>{escape_html(cat_name)}</b> ({total} ta test)\n\nKerakli testni tanlang:"
+    kb = get_quiz_list_kb(
+        page_quizzes,
+        page=page,
+        total_count=total,
+        page_size=limit,
+        lang=lang,
+        subject_prefix=f"subjcat:{cat_name}"
+    )
     try:
         await callback.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
     except Exception:
@@ -334,7 +414,9 @@ async def cb_quiz_view(callback: CallbackQuery, db: Database, lang: str = "uz", 
         pass_percentage=quiz.pass_percentage,
         shuffle_status=t("enabled" if quiz.shuffle_options else "disabled", lang)
     )
-    kb = get_quiz_landing_kb(quiz.id, bot_info.username, lang=lang)
+    subj_slug = config.get_subject_slug_by_category(quiz.category)
+    back_cb = f"subj:{subj_slug}:0" if subj_slug else "quizzes:list:0"
+    kb = get_quiz_landing_kb(quiz.id, bot_info.username, lang=lang, back_cb=back_cb)
     try:
         await callback.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
     except Exception as e:

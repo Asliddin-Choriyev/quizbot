@@ -43,6 +43,7 @@ ANATOMY_COLLECTIONS = [
     (32, "Anatomiya: 14-mavzu", "Eshituv va muvozanat analizatori", "anatomiya_mavzu_14.csv"),
     (33, "Anatomiya: 15-mavzu", "Teri, hid va ta'm bilish a'zolari", "anatomiya_mavzu_15.csv"),
     (34, "Anatomiya: 1-semestr", "1-semestr umumiy anatomiya (1–200)", "anatomiya_1_semestr.csv"),
+    (35, "Anatomiya: 2-semestr", "2-semestr splanxnologiya, endokrin va tomirlar (1–200)", "anatomiya_2_semestr.csv"),
 ]
 
 MIKROBIOLOGIYA_COLLECTIONS = [

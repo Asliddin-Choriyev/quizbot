@@ -55,7 +55,46 @@ def get_language_kb() -> InlineKeyboardMarkup:
 # QUIZ BROWSER & LANDING KEYBOARDS
 # ==========================================
 
-def get_quiz_list_kb(quizzes: List[Quiz], page: int = 0, total_count: int = 0, page_size: int = 6, lang: str = "uz") -> InlineKeyboardMarkup:
+def get_subject_list_kb(
+    subjects: list[tuple[str, str, str]],
+    category_counts: dict[str, int],
+    lang: str = "uz"
+) -> InlineKeyboardMarkup:
+    counts_low = {k.lower(): v for k, v in category_counts.items()}
+    rows = []
+    for slug, display_name, db_cat in subjects:
+        cnt = counts_low.get(db_cat.lower(), 0)
+        unit = "ta test" if lang == "uz" else "quizzes"
+        rows.append([
+            InlineKeyboardButton(
+                text=f"📖 {display_name} ({cnt} {unit})",
+                callback_data=f"subj:{slug}:0"
+            )
+        ])
+
+    # Include any extra categories created dynamically by admins
+    known_low = {db_cat.lower() for _, _, db_cat in subjects}
+    for cat_name, cnt in sorted(category_counts.items()):
+        if cat_name.lower() not in known_low and cnt > 0:
+            unit = "ta test" if lang == "uz" else "quizzes"
+            rows.append([
+                InlineKeyboardButton(
+                    text=f"📁 {cat_name} ({cnt} {unit})",
+                    callback_data=f"subjcat:{cat_name[:30]}:0"
+                )
+            ])
+
+    rows.append([InlineKeyboardButton(text=t("btn_back", lang), callback_data="main:menu")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+def get_quiz_list_kb(
+    quizzes: List[Quiz],
+    page: int = 0,
+    total_count: int = 0,
+    page_size: int = 8,
+    lang: str = "uz",
+    subject_prefix: Optional[str] = None
+) -> InlineKeyboardMarkup:
     rows = []
     for q in quizzes:
         if "ta savol" in q.title or "Qs" in q.title:
@@ -65,23 +104,32 @@ def get_quiz_list_kb(quizzes: List[Quiz], page: int = 0, total_count: int = 0, p
             title = f"{q.title} ({q.question_count} {q_label})"
         rows.append([InlineKeyboardButton(text=title, callback_data=f"quiz:view:{q.id}")])
 
+    nav_prefix = subject_prefix or "quizzes:list"
+
     # Pagination buttons
     nav_buttons = []
     if page > 0:
-        nav_buttons.append(InlineKeyboardButton(text="◀️ Prev", callback_data=f"quizzes:list:{page - 1}"))
+        nav_buttons.append(InlineKeyboardButton(text="◀️ Prev", callback_data=f"{nav_prefix}:{page - 1}"))
     if (page + 1) * page_size < total_count:
-        nav_buttons.append(InlineKeyboardButton(text="Next ▶️", callback_data=f"quizzes:list:{page + 1}"))
+        nav_buttons.append(InlineKeyboardButton(text="Next ▶️", callback_data=f"{nav_prefix}:{page + 1}"))
 
     if nav_buttons:
         rows.append(nav_buttons)
 
-    rows.append([InlineKeyboardButton(text=t("btn_back", lang), callback_data="main:menu")])
+    if subject_prefix:
+        rows.append([
+            InlineKeyboardButton(text="◀️ Fanlar" if lang == "uz" else "◀️ Subjects", callback_data="quizzes:list:0"),
+            InlineKeyboardButton(text="🏠 Asosiy menyu" if lang == "uz" else "🏠 Main Menu", callback_data="main:menu")
+        ])
+    else:
+        rows.append([InlineKeyboardButton(text=t("btn_back", lang), callback_data="main:menu")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 def get_quiz_landing_kb(
     quiz_id: int,
     bot_username: str = "",
-    lang: str = "uz"
+    lang: str = "uz",
+    back_cb: str = "quizzes:list:0"
 ) -> InlineKeyboardMarkup:
     start_text = t("btn_start_quiz", lang)
     rows = [
@@ -90,7 +138,7 @@ def get_quiz_landing_kb(
         ],
         [
             InlineKeyboardButton(text=t("btn_leaderboard", lang), callback_data=f"quiz:leaderboard:{quiz_id}"),
-            InlineKeyboardButton(text=t("btn_back", lang), callback_data="quizzes:list:0")
+            InlineKeyboardButton(text=t("btn_back", lang), callback_data=back_cb)
         ]
     ]
     return InlineKeyboardMarkup(inline_keyboard=rows)

@@ -338,6 +338,54 @@ async def test_auth_middleware_blocks_unauthorized_and_allows_whitelisted(tmp_pa
             assert await queries.is_user_whitelisted(conn, uid) is True
 
 
+@pytest.mark.asyncio
+async def test_subject_navigation_and_natural_sorting(tmp_path: Path):
+    import config
+    from bot.keyboards.inline import get_subject_list_kb, get_quiz_list_kb
+
+    db = Database(tmp_path / "subjects_test.db")
+    await db.init()
+
+    async with db.get_connection() as conn:
+        # Insert out of numerical order to verify natural sort inside category
+        await queries.create_quiz(conn, title="Anatomiya: 10-mavzu", category="Anatomiya")
+        await queries.create_quiz(conn, title="Anatomiya: 2-mavzu", category="Anatomiya")
+        await queries.create_quiz(conn, title="Anatomiya: 1-semestr", category="Anatomiya")
+        await queries.create_quiz(conn, title="1-rasm, 2-rasm", category="Anatomiya")
+        await queries.create_quiz(conn, title="Biokimyo: Test 1", category="Biokimyo")
+
+        counts = await queries.get_published_category_counts(conn)
+        assert counts["Anatomiya"] == 4
+        assert counts["Biokimyo"] == 1
+
+        anat_list = await queries.list_quizzes_by_category(conn, "Anatomiya", published_only=True)
+        assert [q.title for q in anat_list] == [
+            "Anatomiya: 2-mavzu",
+            "Anatomiya: 10-mavzu",
+            "Anatomiya: 1-semestr",
+            "1-rasm, 2-rasm",
+        ]
+
+    subj_kb = get_subject_list_kb(config.SUBJECTS, counts, lang="uz")
+    btn_texts = [btn.text for row in subj_kb.inline_keyboard for btn in row]
+    btn_cbs = [btn.callback_data for row in subj_kb.inline_keyboard for btn in row]
+    assert "📖 Anatomiya (4 ta test)" in btn_texts
+    assert "📖 Biokimyo (1 ta test)" in btn_texts
+    assert "📖 Valeologiya (0 ta test)" in btn_texts
+    assert "📖 Nutrisiologiya (0 ta test)" in btn_texts
+    assert btn_cbs[:7] == [
+        "subj:anat:0", "subj:mikro:0", "subj:fizio:0",
+        "subj:bio:0", "subj:gisto:0", "subj:valeo:0", "subj:nutri:0"
+    ]
+
+    page_kb = get_quiz_list_kb(anat_list[:2], page=0, total_count=4, page_size=2, lang="uz", subject_prefix="subj:anat")
+    page_cbs = [btn.callback_data for row in page_kb.inline_keyboard for btn in row]
+    assert "subj:anat:1" in page_cbs
+    assert "quizzes:list:0" in page_cbs
+    assert "main:menu" in page_cbs
+
+
+
 
 
 

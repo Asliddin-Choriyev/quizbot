@@ -392,6 +392,66 @@ async def count_quizzes(conn: aiosqlite.Connection, published_only: bool = False
         row = await cursor.fetchone()
         return row[0] if row else 0
 
+async def get_published_category_counts(conn: aiosqlite.Connection) -> Dict[str, int]:
+    async with conn.execute(
+        "SELECT category, COUNT(*) FROM quizzes WHERE is_published = 1 GROUP BY category"
+    ) as cursor:
+        rows = await cursor.fetchall()
+        return {str(r[0]): int(r[1]) for r in rows if r[0]}
+
+def _quiz_natural_sort_key(quiz: Quiz):
+    import re
+    title_low = quiz.title.lower()
+    nums = [int(x) for x in re.findall(r"\d+", quiz.title)]
+    first_num = nums[0] if nums else 999999
+    if "mavzu" in title_low:
+        group_rank = 0
+    elif "semestr" in title_low:
+        group_rank = 1
+    elif "rasm" in title_low:
+        group_rank = 2
+    else:
+        group_rank = 3
+    return (group_rank, first_num, title_low, quiz.id)
+
+async def list_quizzes_by_category(
+    conn: aiosqlite.Connection,
+    category: str,
+    published_only: bool = True
+) -> List[Quiz]:
+    conn.row_factory = aiosqlite.Row
+    pub_filter = "AND q.is_published = 1" if published_only else ""
+    sql = f"""
+        SELECT q.*, COUNT(qs.id) as question_count
+        FROM quizzes q
+        LEFT JOIN questions qs ON q.id = qs.quiz_id
+        WHERE LOWER(q.category) = LOWER(?) {pub_filter}
+        GROUP BY q.id
+        ORDER BY q.id ASC
+    """
+    async with conn.execute(sql, (category,)) as cursor:
+        rows = await cursor.fetchall()
+        quizzes = [
+            Quiz(
+                id=r["id"],
+                title=r["title"],
+                description=r["description"],
+                category=r["category"],
+                default_timer=r["default_timer"],
+                shuffle_options=bool(r["shuffle_options"]),
+                show_explanation=bool(r["show_explanation"]),
+                pass_percentage=r["pass_percentage"],
+                is_published=bool(r["is_published"]),
+                created_by=r["created_by"],
+                question_count=r["question_count"],
+                created_at=r["created_at"],
+                updated_at=r["updated_at"]
+            )
+            for r in rows
+        ]
+    quizzes.sort(key=_quiz_natural_sort_key)
+    return quizzes
+
 async def update_quiz(conn: aiosqlite.Connection, quiz_id: int, **kwargs) -> bool:
     if not kwargs:
         return False

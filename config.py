@@ -58,3 +58,34 @@ def is_allowed_user(user_id: int | None) -> bool:
     if not user_id:
         return False
     return (user_id in ADMIN_IDS) or (user_id in ALLOWED_USER_IDS)
+
+
+# Ordered subjects catalog: (slug, display_name, db_category)
+SUBJECTS: list[tuple[str, str, str]] = [
+    ("anat", "Anatomiya", "Anatomiya"),
+    ("mikro", "Mikrobiologiya", "Mikrobiologiya"),
+    ("fizio", "Normal fiziologiya", "Normal fiziologiya"),
+    ("bio", "Biokimyo", "Biokimyo"),
+    ("gisto", "Gistologiya", "Gistologiya"),
+    ("valeo", "Valeologiya", "Valeologiya"),
+    ("nutri", "Nutrisiologiya", "Nutrisiologiya"),
+]
+
+
+def get_subject_by_slug(slug: str) -> tuple[str, str, str] | None:
+    """Return (slug, display_name, db_category) for a subject slug."""
+    for item in SUBJECTS:
+        if item[0] == slug:
+            return item
+    return None
+
+
+def get_subject_slug_by_category(category: str | None) -> str | None:
+    """Return the subject slug matching a quiz category."""
+    if not category:
+        return None
+    cat_low = category.strip().lower()
+    for slug, _, db_cat in SUBJECTS:
+        if db_cat.lower() == cat_low:
+            return slug
+    return None
