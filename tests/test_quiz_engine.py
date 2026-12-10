@@ -286,15 +286,21 @@ async def test_auth_middleware_blocks_unauthorized_and_allows_whitelisted(tmp_pa
         upd.inline_query = None
         return upd, TgUser(id=uid, is_bot=False, first_name="Test")
 
-    # 1. Unauthorized ID blocked with admin contact
+    # 1. Unauthorized ID blocked with admin contact button & pre-filled ID link
     upd_unauth, tg_unauth = make_update(111222333)
     res1 = await mw(dummy_handler, upd_unauth, {"event_from_user": tg_unauth, "db": test_db})
     assert res1 is None
     assert len(called) == 0
     assert upd_unauth.message.answer.called
     denied_text = upd_unauth.message.answer.call_args.args[0]
-    assert "@nodira_usmonovna1506" in denied_text
+    denied_kb = upd_unauth.message.answer.call_args.kwargs.get("reply_markup")
+    assert "Sizda botdan foydalanish huquqi yo'q." in denied_text
+    assert "quyidagi tugma orqali biz bilan bog'laning!" in denied_text
     assert "111222333" in denied_text
+    assert denied_kb is not None
+    btn = denied_kb.inline_keyboard[0][0]
+    assert btn.url.startswith("https://t.me/nodira_usmonovna1506?text=")
+    assert "111222333" in btn.url
 
     # 2. Add to DB whitelist -> allowed
     async with test_db.get_connection() as conn:

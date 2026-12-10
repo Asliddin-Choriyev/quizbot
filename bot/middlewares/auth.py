@@ -1,6 +1,10 @@
 from typing import Callable, Dict, Any, Awaitable
+from urllib.parse import quote
 from aiogram import BaseMiddleware
-from aiogram.types import TelegramObject, Update, User as TgUser
+from aiogram.types import (
+    TelegramObject, Update, User as TgUser,
+    InlineKeyboardMarkup, InlineKeyboardButton
+)
 import config
 from bot.database.db import Database
 from bot.database import queries
@@ -63,16 +67,24 @@ async def _deny_unauthorized(event: TelegramObject, user_id: int):
 
     try:
         if event.message and event.message.chat.type == "private":
+            prefill_text = (
+                f"Assalomu alaykum! Menga botdan foydalanish uchun ruxsat kerak. "
+                f"Mening Telegram ID: {user_id}"
+            )
+            contact_url = f"https://t.me/nodira_usmonovna1506?text={quote(prefill_text)}"
+            kb = InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="📩 Bog'lanish", url=contact_url)]
+            ])
             await event.message.answer(
-                "🔒 <b>Kirish yopiq (shaxsiy bot)</b>\n\n"
-                "Sizda ushbu botdan foydalanish uchun ruxsat yo'q.\n"
-                f"🆔 Sizning Telegram ID: <code>{user_id}</code>\n\n"
-                "Ruxsat olish uchun ID raqamingizni @nodira_usmonovna1506 ga yuboring.",
+                "🔒 Sizda botdan foydalanish huquqi yo'q.\n"
+                "Agar botdan foydalanmoqchi bo'lsangiz, quyidagi tugma orqali biz bilan bog'laning!\n\n"
+                f"🆔 Sizning ID: <code>{user_id}</code>",
+                reply_markup=kb,
                 parse_mode="HTML"
             )
         elif event.callback_query:
             await event.callback_query.answer(
-                "🔒 Sizda ruxsat yo'q. Ruxsat olish uchun @nodira_usmonovna1506 ga yozing.",
+                "🔒 Sizda botdan foydalanish huquqi yo'q. Bog'lanish uchun @nodira_usmonovna1506 ga yozing.",
                 show_alert=True
             )
         elif event.inline_query:
