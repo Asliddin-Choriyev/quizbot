@@ -75,6 +75,7 @@ FIZIOLOGIYA_COLLECTIONS = [
 ]
 
 GISTOLOGIYA_COLLECTIONS = [
+    (1, "Gistologiya: 1-mavzu", "Gistologiya fanidan 1-mavzu: Teri va uning hosilalari (1–100)", "gistologiya_mavzu_01.csv"),
     (2, "Gistologiya: 2-mavzu", "Gistologiya fanidan 2-mavzu: Nafas olish sistemasi (1–130)", "gistologiya_mavzu_02.csv"),
     (3, "Gistologiya: 3-mavzu", "Gistologiya fanidan 3-mavzu: Hazm sistemasi (Og'iz bo'shlig'i a'zolari) (1–129)", "gistologiya_mavzu_03.csv"),
     (4, "Gistologiya: 4-mavzu", "Gistologiya fanidan 4-mavzu: Hazm sistemasi (Qizilo'ngach va me'da) (1–130)", "gistologiya_mavzu_04.csv"),
