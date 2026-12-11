@@ -150,18 +150,41 @@ async def list_users(
     conn.row_factory = aiosqlite.Row
     total = await count_users(conn, exclude_admins=exclude_admins)
     offset = page * page_size
-    where_clause = "WHERE u.is_admin = 0" if exclude_admins else ""
+    users_filter = "WHERE is_admin = 0" if exclude_admins else ""
+    allowed_filter = (
+        "WHERE telegram_id NOT IN (SELECT telegram_id FROM users WHERE is_admin = 1)"
+        if exclude_admins else ""
+    )
     async with conn.execute(
         f"""
-        SELECT 
-            u.*,
-            COUNT(qs.id) as total_attempts,
-            AVG(qs.score_percentage) as avg_score
-        FROM users u
-        LEFT JOIN quiz_sessions qs ON u.telegram_id = qs.user_id AND qs.status = 'completed'
-        {where_clause}
-        GROUP BY u.id
-        ORDER BY u.id DESC
+        WITH all_ids AS (
+            SELECT telegram_id FROM users {users_filter}
+            UNION
+            SELECT telegram_id FROM allowed_users {allowed_filter}
+        )
+        SELECT
+            ids.telegram_id AS telegram_id,
+            COALESCE(u.username, a.tg_username) AS username,
+            u.first_name,
+            u.last_name,
+            u.real_name,
+            u.student_group,
+            u.phone_number,
+            u.language_code,
+            COALESCE(u.is_admin, 0) AS is_admin,
+            COALESCE(u.created_at, a.created_at) AS created_at,
+            a.note,
+            a.tg_full_name,
+            a.tg_username,
+            CASE WHEN a.telegram_id IS NOT NULL THEN 1 ELSE 0 END AS is_allowed,
+            COUNT(qs.id) AS total_attempts,
+            AVG(qs.score_percentage) AS avg_score
+        FROM all_ids ids
+        LEFT JOIN users u ON u.telegram_id = ids.telegram_id
+        LEFT JOIN allowed_users a ON a.telegram_id = ids.telegram_id
+        LEFT JOIN quiz_sessions qs ON ids.telegram_id = qs.user_id AND qs.status = 'completed'
+        GROUP BY ids.telegram_id
+        ORDER BY total_attempts DESC, COALESCE(u.id, 0) DESC, a.created_at DESC, ids.telegram_id ASC
         LIMIT ? OFFSET ?
         """,
         (page_size, offset)
@@ -173,21 +196,42 @@ async def get_user_details(conn: aiosqlite.Connection, telegram_id: int) -> Opti
     conn.row_factory = aiosqlite.Row
     async with conn.execute(
         """
-        SELECT 
-            u.*,
-            COUNT(qs.id) as total_attempts,
-            SUM(CASE WHEN qs.passed = 1 THEN 1 ELSE 0 END) as passed_count,
-            AVG(qs.score_percentage) as avg_score,
-            MAX(qs.start_time) as last_active
-        FROM users u
-        LEFT JOIN quiz_sessions qs ON u.telegram_id = qs.user_id AND qs.status = 'completed'
-        WHERE u.telegram_id = ?
-        GROUP BY u.id
+        SELECT
+            ? AS telegram_id,
+            COALESCE(u.username, a.tg_username) AS username,
+            u.first_name,
+            u.last_name,
+            u.real_name,
+            u.student_group,
+            u.phone_number,
+            COALESCE(u.language_code, 'uz') AS language_code,
+            COALESCE(u.is_admin, 0) AS is_admin,
+            COALESCE(u.created_at, a.created_at) AS created_at,
+            a.note,
+            a.tg_full_name,
+            a.tg_username,
+            CASE WHEN a.telegram_id IS NOT NULL THEN 1 ELSE 0 END AS is_allowed,
+            u.id AS user_row_id,
+            a.telegram_id AS allowed_row_id,
+            COUNT(qs.id) AS total_attempts,
+            SUM(CASE WHEN qs.passed = 1 THEN 1 ELSE 0 END) AS passed_count,
+            AVG(qs.score_percentage) AS avg_score,
+            MAX(qs.start_time) AS last_active
+        FROM (SELECT ? AS tid) base
+        LEFT JOIN users u ON u.telegram_id = base.tid
+        LEFT JOIN allowed_users a ON a.telegram_id = base.tid
+        LEFT JOIN quiz_sessions qs ON base.tid = qs.user_id AND qs.status = 'completed'
+        GROUP BY base.tid
         """,
-        (telegram_id,)
+        (telegram_id, telegram_id)
     ) as cursor:
         row = await cursor.fetchone()
-        return dict(row) if row else None
+        if not row:
+            return None
+        d = dict(row)
+        if d.get("user_row_id") is None and d.get("allowed_row_id") is None:
+            return None
+        return d
 
 async def get_all_users_export_data(conn: aiosqlite.Connection, exclude_admins: bool = True) -> List[Dict[str, Any]]:
     conn.row_factory = aiosqlite.Row
@@ -228,7 +272,23 @@ async def set_user_language(conn: aiosqlite.Connection, telegram_id: int, langua
     return True
 
 async def count_users(conn: aiosqlite.Connection, exclude_admins: bool = True) -> int:
-    sql = "SELECT COUNT(*) FROM users WHERE is_admin = 0" if exclude_admins else "SELECT COUNT(*) FROM users"
+    if exclude_admins:
+        sql = """
+            SELECT COUNT(*) FROM (
+                SELECT telegram_id FROM users WHERE is_admin = 0
+                UNION
+                SELECT telegram_id FROM allowed_users
+                WHERE telegram_id NOT IN (SELECT telegram_id FROM users WHERE is_admin = 1)
+            )
+        """
+    else:
+        sql = """
+            SELECT COUNT(*) FROM (
+                SELECT telegram_id FROM users
+                UNION
+                SELECT telegram_id FROM allowed_users
+            )
+        """
     async with conn.execute(sql) as cursor:
         row = await cursor.fetchone()
         return row[0] if row else 0
@@ -247,9 +307,12 @@ async def delete_user(conn: aiosqlite.Connection, telegram_id: int) -> bool:
     await conn.execute("DELETE FROM quiz_sessions WHERE user_id = ?", (telegram_id,))
     await conn.execute("DELETE FROM group_answers WHERE user_id = ?", (telegram_id,))
     await conn.execute("DELETE FROM group_participants WHERE user_id = ?", (telegram_id,))
-    await conn.execute("DELETE FROM users WHERE telegram_id = ?", (telegram_id,))
+    async with conn.execute("DELETE FROM users WHERE telegram_id = ?", (telegram_id,)) as c1:
+        u_del = c1.rowcount
+    async with conn.execute("DELETE FROM allowed_users WHERE telegram_id = ?", (telegram_id,)) as c2:
+        a_del = c2.rowcount
     await conn.commit()
-    return True
+    return (u_del + a_del) > 0
 
 async def clear_all_non_admin_users(conn: aiosqlite.Connection) -> int:
     await conn.execute("PRAGMA foreign_keys = ON;")
@@ -278,9 +341,13 @@ async def clear_all_non_admin_users(conn: aiosqlite.Connection) -> int:
         """
     )
     async with conn.execute("DELETE FROM users WHERE is_admin = 0") as cursor:
-        deleted = cursor.rowcount
+        u_del = cursor.rowcount
+    async with conn.execute(
+        "DELETE FROM allowed_users WHERE telegram_id NOT IN (SELECT telegram_id FROM users WHERE is_admin = 1)"
+    ) as cursor:
+        a_del = cursor.rowcount
     await conn.commit()
-    return deleted
+    return max(u_del, a_del)
 
 # ==========================================
 # QUIZ QUERIES
@@ -1222,6 +1289,15 @@ async def update_allowed_user_tg_info(
         UPDATE allowed_users
         SET tg_full_name = COALESCE(?, tg_full_name),
             tg_username = COALESCE(?, tg_username)
+        WHERE telegram_id = ?
+        """,
+        (tg_full_name, tg_username, telegram_id)
+    )
+    await conn.execute(
+        """
+        UPDATE users
+        SET first_name = COALESCE(first_name, ?),
+            username = COALESCE(username, ?)
         WHERE telegram_id = ?
         """,
         (tg_full_name, tg_username, telegram_id)

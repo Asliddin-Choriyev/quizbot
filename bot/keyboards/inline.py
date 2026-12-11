@@ -249,7 +249,6 @@ def get_group_question_kb(comp_id: int, question_id: int, options: List[Question
 
 def get_admin_menu_kb(lang: str = "uz") -> InlineKeyboardMarkup:
     users_btn = "👥 Foydalanuvchilar" if lang == "uz" else "👥 Users"
-    wl_btn = "🔐 Ruxsatli ID lar" if lang == "uz" else "🔐 Allowed IDs"
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
@@ -262,10 +261,9 @@ def get_admin_menu_kb(lang: str = "uz") -> InlineKeyboardMarkup:
             ],
             [
                 InlineKeyboardButton(text=users_btn, callback_data="adm:users:0"),
-                InlineKeyboardButton(text=wl_btn, callback_data="adm:whitelist:0")
+                InlineKeyboardButton(text=t("btn_admin_backup", lang), callback_data="adm:backup")
             ],
             [
-                InlineKeyboardButton(text=t("btn_admin_backup", lang), callback_data="adm:backup"),
                 InlineKeyboardButton(text="◀️ Main Menu", callback_data="main:menu")
             ]
         ]
@@ -284,58 +282,21 @@ def _format_wl_display_name(item: dict) -> str:
         or f"ID: {item['telegram_id']}"
     )
 
-def get_admin_whitelist_kb(
-    db_users: list,
-    page: int = 0,
-    page_size: int = 8,
-    lang: str = "uz"
-) -> InlineKeyboardMarkup:
+def get_admin_users_kb(users: list, page: int = 0, total: int = 0, page_size: int = 8, lang: str = "uz") -> InlineKeyboardMarkup:
     rows = [
         [InlineKeyboardButton(text="➕ ID qo'shish" if lang == "uz" else "➕ Add ID(s)", callback_data="adm:wl_add")]
     ]
-    total = len(db_users)
-    slice_users = db_users[page * page_size:(page + 1) * page_size]
-    for item in slice_users:
-        uid = item["telegram_id"]
-        label = _format_wl_display_name(item)
-        btn_text = f"👤 {label}"
+    for u in users:
+        name = _format_wl_display_name(u)
+        attempts = u.get("total_attempts", 0) or 0
+        if attempts > 0:
+            avg = f"{round(u.get('avg_score', 0), 1)}%" if u.get("avg_score") else "0%"
+            btn_text = f"👤 {name} ({attempts} test | {avg})"
+        else:
+            btn_text = f"👤 {name}"
         if len(btn_text) > 40:
             btn_text = btn_text[:37] + "..."
-        rows.append([InlineKeyboardButton(text=btn_text, callback_data=f"adm:wl_view:{uid}:{page}")])
-
-    nav = []
-    if page > 0:
-        nav.append(InlineKeyboardButton(text="◀️ Prev", callback_data=f"adm:whitelist:{page - 1}"))
-    if (page + 1) * page_size < total:
-        nav.append(InlineKeyboardButton(text="Next ▶️", callback_data=f"adm:whitelist:{page + 1}"))
-    if nav:
-        rows.append(nav)
-
-    rows.append([InlineKeyboardButton(text="◀️ Admin Menu", callback_data="adm:menu")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-def get_admin_wl_detail_kb(uid: int, page: int = 0, lang: str = "uz") -> InlineKeyboardMarkup:
-    del_btn = "🗑 Ruxsatni o'chirish" if lang == "uz" else "🗑 Remove Access"
-    back_btn = "◀️ Orqaga" if lang == "uz" else "◀️ Back"
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text=del_btn, callback_data=f"adm:wl_del:{uid}:{page}")],
-            [InlineKeyboardButton(text=back_btn, callback_data=f"adm:whitelist:{page}")]
-        ]
-    )
-
-def get_admin_users_kb(users: list, page: int = 0, total: int = 0, page_size: int = 8, lang: str = "uz") -> InlineKeyboardMarkup:
-    rows = []
-    for u in users:
-        real = u.get("real_name")
-        tg_name = f"{u.get('first_name') or ''} {u.get('last_name') or ''}".strip()
-        name = real or tg_name or (f"@{u['username']}" if u.get('username') else f"ID: {u['telegram_id']}")
-        attempts = u.get("total_attempts", 0)
-        avg = f"{round(u.get('avg_score', 0), 1)}%" if u.get("avg_score") else "0%"
-        btn_text = f"👤 {name} ({attempts} test | {avg})"
-        if len(btn_text) > 38:
-            btn_text = btn_text[:35] + "..."
-        rows.append([InlineKeyboardButton(text=btn_text, callback_data=f"adm:user_view:{u['telegram_id']}")])
+        rows.append([InlineKeyboardButton(text=btn_text, callback_data=f"adm:user_view:{u['telegram_id']}:{page}")])
 
     nav = []
     if page > 0:
@@ -365,23 +326,28 @@ def get_admin_clear_users_confirm_kb(lang: str = "uz") -> InlineKeyboardMarkup:
         ]
     )
 
-def get_admin_user_detail_kb(user_id: int, is_target_admin: bool = False, lang: str = "uz") -> InlineKeyboardMarkup:
+def get_admin_user_detail_kb(
+    user_id: int,
+    is_target_admin: bool = False,
+    page: int = 0,
+    lang: str = "uz"
+) -> InlineKeyboardMarkup:
     del_btn = "🗑 Foydalanuvchini o'chirish" if lang == "uz" else "🗑 Delete User"
     back_btn = "◀️ Foydalanuvchilar ro'yxati" if lang == "uz" else "◀️ Users List"
     buttons = []
     if not is_target_admin:
-        buttons.append([InlineKeyboardButton(text=del_btn, callback_data=f"adm:del_user_conf:{user_id}")])
-    buttons.append([InlineKeyboardButton(text=back_btn, callback_data="adm:users:0")])
+        buttons.append([InlineKeyboardButton(text=del_btn, callback_data=f"adm:del_user_conf:{user_id}:{page}")])
+    buttons.append([InlineKeyboardButton(text=back_btn, callback_data=f"adm:users:{page}")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
-def get_admin_user_delete_confirm_kb(user_id: int, lang: str = "uz") -> InlineKeyboardMarkup:
+def get_admin_user_delete_confirm_kb(user_id: int, page: int = 0, lang: str = "uz") -> InlineKeyboardMarkup:
     yes_btn = "🗑 Ha, o'chirilsin" if lang == "uz" else "🗑 Yes, delete"
     cancel_btn = t("btn_cancel", lang)
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text=yes_btn, callback_data=f"adm:del_user_do:{user_id}"),
-                InlineKeyboardButton(text=cancel_btn, callback_data=f"adm:user_view:{user_id}")
+                InlineKeyboardButton(text=yes_btn, callback_data=f"adm:del_user_do:{user_id}:{page}"),
+                InlineKeyboardButton(text=cancel_btn, callback_data=f"adm:user_view:{user_id}:{page}")
             ]
         ]
     )
