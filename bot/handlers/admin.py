@@ -72,8 +72,9 @@ class CustomTimerStates(StatesGroup):
 class ImportFileStates(StatesGroup):
     waiting_file = State()
 
-class WhitelistStates(StatesGroup):
-    waiting_ids = State()
+class UserAccessStates(StatesGroup):
+    waiting_add_ids = State()
+    waiting_del_ids = State()
 
 class RestoreDbStates(StatesGroup):
     waiting_file = State()
@@ -793,7 +794,7 @@ async def process_restore_db(message: Message, state: FSMContext, db: Database, 
 # USER MANAGEMENT & EXPORTS
 # ==========================================
 
-@router.callback_query(F.data.startswith("adm:users:") | F.data.startswith("adm:whitelist:"))
+@router.callback_query(F.data.startswith("adm:users:"))
 async def cb_admin_users(callback: CallbackQuery, db: Database, is_admin: bool = False, lang: str = "uz"):
     if not is_admin:
         await callback.answer(t("admin_not_authorized", lang), show_alert=True)
@@ -817,7 +818,6 @@ async def cb_admin_users(callback: CallbackQuery, db: Database, is_admin: bool =
 
 @router.callback_query(
     F.data.startswith("adm:user_view:")
-    | F.data.startswith("adm:wl_view:")
     | (F.data.startswith("adm:user:") & ~F.data.startswith("adm:users:"))
 )
 async def cb_admin_user_view(callback: CallbackQuery, db: Database, is_admin: bool = False, lang: str = "uz"):
@@ -913,7 +913,7 @@ async def cb_admin_del_user_conf(callback: CallbackQuery, db: Database, is_admin
         await callback.message.answer(text, reply_markup=kb, parse_mode="HTML")
     await callback.answer()
 
-@router.callback_query(F.data.startswith("adm:del_user_do:") | F.data.startswith("adm:wl_del:"))
+@router.callback_query(F.data.startswith("adm:del_user_do:"))
 async def cb_admin_del_user_do(callback: CallbackQuery, db: Database, is_admin: bool = False, lang: str = "uz"):
     if not is_admin:
         await callback.answer(t("admin_not_authorized", lang), show_alert=True)
@@ -1045,13 +1045,13 @@ async def _resolve_missing_tg_names(bot, conn, items: list[dict]) -> None:
                         if uname:
                             it["tg_username"] = uname
 
-@router.callback_query(F.data == "adm:wl_add")
-async def cb_admin_wl_add(callback: CallbackQuery, state: FSMContext, is_admin: bool = False, lang: str = "uz"):
+@router.callback_query(F.data == "adm:user_add")
+async def cb_admin_user_add(callback: CallbackQuery, state: FSMContext, is_admin: bool = False, lang: str = "uz"):
     if not is_admin:
         await callback.answer(t("admin_not_authorized", lang), show_alert=True)
         return
 
-    await state.set_state(WhitelistStates.waiting_ids)
+    await state.set_state(UserAccessStates.waiting_add_ids)
     prompt = (
         "➕ <b>Ruxsat beriladigan Telegram ID raqam(lar)ni yuboring</b>\n\n"
         "Bitta yoki bir nechta ID ni vergul, probel yoki yangi qator bilan yuborishingiz mumkin.\n"
@@ -1066,8 +1066,8 @@ async def cb_admin_wl_add(callback: CallbackQuery, state: FSMContext, is_admin: 
     await callback.message.answer(prompt, parse_mode="HTML")
     await callback.answer()
 
-@router.message(WhitelistStates.waiting_ids)
-async def process_admin_wl_add(message: Message, state: FSMContext, db: Database, is_admin: bool = False, lang: str = "uz"):
+@router.message(UserAccessStates.waiting_add_ids)
+async def process_admin_user_add(message: Message, state: FSMContext, db: Database, is_admin: bool = False, lang: str = "uz"):
     if not is_admin:
         await state.clear()
         return
@@ -1120,5 +1120,95 @@ async def process_admin_wl_add(message: Message, state: FSMContext, db: Database
         f"✅ Added <b>{len(entries)}</b> user ID(s).\n\n"
     )
     text = added_msg + t("admin_users_title", lang, total=total)
+    kb = get_admin_users_kb(users, page=0, total=total, page_size=page_size, lang=lang)
+    await message.answer(text, reply_markup=kb, parse_mode="HTML")
+
+@router.callback_query(F.data == "adm:user_del_id")
+async def cb_admin_user_del_id(callback: CallbackQuery, state: FSMContext, is_admin: bool = False, lang: str = "uz"):
+    if not is_admin:
+        await callback.answer(t("admin_not_authorized", lang), show_alert=True)
+        return
+
+    await state.set_state(UserAccessStates.waiting_del_ids)
+    prompt = (
+        "➖ <b>O'chiriladigan Telegram ID raqam(lar)ni yuboring</b>\n\n"
+        "Bitta yoki bir nechta ID ni vergul, probel yoki yangi qator bilan yuborishingiz mumkin.\n"
+        "<i>Misol:</i> <code>123456789</code>\n\n"
+        "Bekor qilish uchun /cancel yozing."
+        if lang == "uz" else
+        "➖ <b>Send Telegram User ID(s) to remove</b>\n\n"
+        "You can send one or multiple IDs separated by commas, spaces, or newlines.\n"
+        "Send /cancel to abort."
+    )
+    await callback.message.answer(prompt, parse_mode="HTML")
+    await callback.answer()
+
+@router.message(UserAccessStates.waiting_del_ids)
+async def process_admin_user_del_id(message: Message, state: FSMContext, db: Database, is_admin: bool = False, lang: str = "uz"):
+    if not is_admin:
+        await state.clear()
+        return
+
+    raw = (message.text or "").strip()
+    if raw.lower() in ("/cancel", "cancel", "bekor"):
+        await state.clear()
+        await message.answer("❌ Bekor qilindi." if lang == "uz" else "❌ Cancelled.")
+        return
+
+    target_ids: list[int] = []
+    seen_ids: set[int] = set()
+    for num_str in re.findall(r"\b\d{5,15}\b", raw):
+        uid = int(num_str)
+        if uid not in seen_ids:
+            seen_ids.add(uid)
+            target_ids.append(uid)
+
+    if not target_ids:
+        await message.reply(
+            "⚠️ Hech qanday to'g'ri Telegram ID topilmadi (kamida 5 xonali raqam kiriting) yoki /cancel yuboring."
+            if lang == "uz" else
+            "⚠️ No valid Telegram IDs found. Send numeric IDs or /cancel."
+        )
+        return
+
+    await state.clear()
+    deleted_ids = []
+    not_found_ids = []
+    admin_skipped = []
+    page_size = 8
+
+    async with db.get_connection() as conn:
+        for uid in target_ids:
+            if config.is_admin(uid):
+                admin_skipped.append(uid)
+                continue
+            if await queries.delete_user(conn, uid):
+                deleted_ids.append(uid)
+            else:
+                not_found_ids.append(uid)
+        users, total = await queries.list_users(conn, page=0, page_size=page_size)
+        await _resolve_missing_tg_names(message.bot, conn, users)
+
+    status_lines = []
+    if deleted_ids:
+        ids_str = ", ".join(f"<code>{u}</code>" for u in deleted_ids)
+        status_lines.append(
+            f"🗑 <b>{len(deleted_ids)}</b> ta foydalanuvchi o'chirildi: {ids_str}"
+            if lang == "uz" else
+            f"🗑 Removed <b>{len(deleted_ids)}</b> user(s): {ids_str}"
+        )
+    if not_found_ids:
+        nf_str = ", ".join(f"<code>{u}</code>" for u in not_found_ids)
+        status_lines.append(
+            f"ℹ️ Topilmadi: {nf_str}" if lang == "uz" else f"ℹ️ Not found: {nf_str}"
+        )
+    if admin_skipped:
+        adm_str = ", ".join(f"<code>{u}</code>" for u in admin_skipped)
+        status_lines.append(
+            f"⛔️ Admin ID o'chirilmaydi: {adm_str}" if lang == "uz" else f"⛔️ Cannot remove admin ID: {adm_str}"
+        )
+
+    prefix = "\n".join(status_lines) + "\n\n" if status_lines else ""
+    text = prefix + t("admin_users_title", lang, total=total)
     kb = get_admin_users_kb(users, page=0, total=total, page_size=page_size, lang=lang)
     await message.answer(text, reply_markup=kb, parse_mode="HTML")

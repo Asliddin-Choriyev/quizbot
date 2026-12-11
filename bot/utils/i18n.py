@@ -3,8 +3,8 @@ from typing import Dict, Any
 TRANSLATIONS: Dict[str, Dict[str, str]] = {
     # ------------------ Common ------------------
     "welcome_title": {
-        "en": "👋 <b>Welcome to QuizBot!</b>\n\nI am an advanced examination and quiz bot. You can test your knowledge individually or compete with your friends in group chats!",
-        "uz": "👋 <b>QuizBot-ga xush kelibsiz!</b>\n\nMen zamonaviy test va viktorina botiman. Siz mustaqil ravishda bilimingizni sinashingiz yoki guruhlarda do'stlaringiz bilan bellashishingiz mumkin!"
+        "en": "👋 <b>Welcome to QuizBot!</b>\n\nTest your knowledge by subject and track your results cleanly.",
+        "uz": "👋 <b>QuizBot-ga xush kelibsiz!</b>\n\nFanlar bo'yicha bilimingizni sinang va natijalaringizni kuzatib boring."
     },
     "help_text": {
         "en": "📚 <b>QuizBot Commands:</b>\n\n/start - Start the bot or open a quiz\n/quizzes - Browse all available quizzes\n/myresults - View your past quiz results\n/language - Change interface language\n/admin - Open Admin Control Panel (Admins only)",
@@ -92,21 +92,9 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "en": "Start this quiz",
         "uz": "Bu testni boshlash"
     },
-    "btn_start_in_group": {
-        "en": "Start in Group",
-        "uz": "Guruhda testni boshlash"
-    },
-    "btn_share_quiz": {
-        "en": "Share quiz",
-        "uz": "Testni ulashish"
-    },
     "btn_leaderboard": {
         "en": "🏆 Leaderboard",
         "uz": "🏆 Natijalar jadvali"
-    },
-    "share_text": {
-        "en": "Check out this quiz: \"{title}\" on QuizBot! Test your knowledge now:",
-        "uz": "QuizBot-da ushbu testni topshirib ko'ring: \"{title}\"!"
     },
     "enabled": {"en": "Yes", "uz": "Ha"},
     "disabled": {"en": "No", "uz": "Yo'q"},
@@ -163,40 +151,6 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
     "review_item": {
         "en": "<b>Question:</b> {question}\n❌ <b>Your answer:</b> {your_ans}\n✅ <b>Correct answer:</b> {correct_ans}\n💡 <b>Explanation:</b> {explanation}\n",
         "uz": "<b>Savol:</b> {question}\n❌ <b>Sizning javobingiz:</b> {your_ans}\n✅ <b>To'g'ri javob:</b> {correct_ans}\n💡 <b>Izoh:</b> {explanation}\n"
-    },
-
-    # ------------------ Group Competition ------------------
-    "group_lobby_title": {
-        "en": "👥 <b>Group Quiz Competition: {title}</b>\n\n📝 {description}\n❓ <b>Questions:</b> {question_count}\n⏱ <b>Time per question:</b> {timer}s\n\nClick <b>\"Join Competition\"</b> below to participate!\nThe quiz starts when the host clicks <b>\"Start Now\"</b>.",
-        "uz": "👥 <b>Guruhli Viktorina: {title}</b>\n\n📝 {description}\n❓ <b>Savollar soni:</b> {question_count}\n⏱ <b>Har bir savol vaqti:</b> {timer} soniya\n\nQatnashish uchun quyidagi <b>\"Qo'shilish\"</b> tugmasini bosing!\nBoshlovchi <b>\"Hozir boshlash\"</b> tugmasini bosganda test boshlanadi."
-    },
-    "btn_join_group": {
-        "en": "🙋‍♂️ Join Competition",
-        "uz": "🙋‍♂️ Qo'shilish"
-    },
-    "btn_start_group_now": {
-        "en": "🚀 Start Now",
-        "uz": "🚀 Hozir boshlash"
-    },
-    "joined_competition": {
-        "en": "✅ You joined the competition!",
-        "uz": "✅ Siz musobaqaga qo'shildingiz!"
-    },
-    "group_question_header": {
-        "en": "👥 <b>Group Quiz: {quiz_title}</b>\n❓ <b>Question {index} of {total}</b> | ⏱ <b>{timer}s</b>\n\n<b>{text}</b>",
-        "uz": "👥 <b>Guruhli Test: {quiz_title}</b>\n❓ <b>{index}-savol / {total}</b> | ⏱ <b>{timer} soniya</b>\n\n<b>{text}</b>"
-    },
-    "group_round_end": {
-        "en": "⏱ <b>Round over!</b>\n✅ Correct answer: <b>{correct_option}</b>\n{explanation}\n\n📊 <b>Current Top Participants:</b>\n{leaderboard}",
-        "uz": "⏱ <b>Raund tugadi!</b>\n✅ To'g'ri javob: <b>{correct_option}</b>\n{explanation}\n\n📊 <b>Hozirgi yetakchilar:</b>\n{leaderboard}"
-    },
-    "group_final_leaderboard": {
-        "en": "🏆 <b>GROUP COMPETITION FINISHED!</b>\n\nQuiz: <b>{title}</b>\nQuestions: {total}\n\n🏅 <b>FINAL LEADERBOARD:</b>\n{leaderboard}\n\n👏 Thank you everyone for participating!",
-        "uz": "🏆 <b>GURUH MUSOBAQASI YAKUNLANDI!</b>\n\nTest: <b>{title}</b>\nSavollar: {total}\n\n🏅 <b>YAKUNIY NATIJALAR:</b>\n{leaderboard}\n\n👏 Barcha ishtirokchilarga tashakkur!"
-    },
-    "not_group_creator": {
-        "en": "⚠️ Only the user who started the lobby or group admins can start this competition.",
-        "uz": "⚠️ Faqat musobaqani yaratgan foydalanuvchi yoki guruh admini boshlashi mumkin."
     },
 
     # ------------------ Admin Panel ------------------

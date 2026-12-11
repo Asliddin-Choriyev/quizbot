@@ -89,85 +89,6 @@ async def test_quiz_engine_session_and_answers(tmp_path: Path):
         assert s_final.passed is True
 
 @pytest.mark.asyncio
-async def test_group_quiz_engine_progression_and_timeout(tmp_path: Path):
-    from bot.services.group_engine import GroupQuizEngine, cancel_group_timer
-
-    db_file = tmp_path / "group_engine_test.db"
-    db = Database(db_file)
-    await db.init()
-
-    mock_bot = AsyncMock()
-    mock_msg = MagicMock(message_id=100)
-    mock_bot.send_message.return_value = mock_msg
-    mock_poll = MagicMock()
-    mock_poll.id = "gpoll_1"
-    mock_poll_msg = MagicMock(message_id=201, poll=mock_poll)
-    mock_bot.send_poll.return_value = mock_poll_msg
-
-    engine = GroupQuizEngine(bot=mock_bot, db=db)
-
-    async with db.get_connection() as conn:
-        quiz_id = await queries.create_quiz(conn, title="Group Quiz", pass_percentage=50, default_timer=5, shuffle_options=False)
-        q1_id = await queries.add_question(conn, quiz_id, "GQuestion 1?")
-        await queries.add_question_options(conn, q1_id, [
-            {"option_label": "A", "option_text": "Alpha", "is_correct": True},
-            {"option_label": "B", "option_text": "Beta", "is_correct": False},
-        ])
-        q2_id = await queries.add_question(conn, quiz_id, "GQuestion 2?")
-        await queries.add_question_options(conn, q2_id, [
-            {"option_label": "A", "option_text": "Gamma", "is_correct": False},
-            {"option_label": "B", "option_text": "Delta", "is_correct": True},
-        ])
-
-    comp_id = await engine.open_lobby(chat_id=-100123, quiz_id=quiz_id, creator_id=999)
-    assert comp_id is not None
-
-    # Join participant
-    mock_cb_join = MagicMock()
-    mock_cb_join.from_user = TgUser(id=888, is_bot=False, first_name="Student1")
-    mock_cb_join.answer = AsyncMock()
-    await engine.handle_join(mock_cb_join, comp_id)
-
-    # Start competition
-    mock_cb_start = MagicMock()
-    mock_cb_start.from_user = TgUser(id=999, is_bot=False, first_name="Host")
-    mock_cb_start.answer = AsyncMock()
-    await engine.start_competition(mock_cb_start, comp_id)
-    assert mock_bot.send_poll.called
-
-    # Student answers Question 1
-    poll_ans = PollAnswer(
-        poll_id="gpoll_1",
-        user=TgUser(id=888, is_bot=False, first_name="Student1"),
-        option_ids=[0]
-    )
-    await engine.process_group_poll_answer(poll_ans)
-
-    # Prepare mock for Question 2 poll
-    mock_poll2 = MagicMock()
-    mock_poll2.id = "gpoll_2"
-    mock_bot.send_poll.return_value = MagicMock(message_id=202, poll=mock_poll2)
-
-    # Trigger round timeout handler (simulates timer expiry without sleeping full duration)
-    await engine._handle_group_round_timeout(comp_id, q1_id, "gpoll_1", duration=0, lang="uz")
-
-    # Verify Question 2 was sent!
-    assert mock_bot.send_poll.call_count == 2
-    async with db.get_connection() as conn:
-        comp_mid = await queries.get_group_competition(conn, comp_id)
-        assert comp_mid.current_question_index == 1
-
-    # Trigger Question 2 timeout (end of quiz)
-    await engine._handle_group_round_timeout(comp_id, q2_id, "gpoll_2", duration=0, lang="uz")
-
-    async with db.get_connection() as conn:
-        comp_final = await queries.get_group_competition(conn, comp_id)
-        assert comp_final.status == "finished"
-        participants = await queries.get_group_participants(conn, comp_id)
-        assert len(participants) == 1
-        assert participants[0].score == 10
-
-@pytest.mark.asyncio
 async def test_quiz_engine_manual_pause(tmp_path: Path):
     db_file = tmp_path / "engine_pause_test.db"
     db = Database(db_file)
@@ -307,7 +228,8 @@ async def test_auth_middleware_blocks_unauthorized_and_allows_whitelisted(tmp_pa
     async with test_db.get_connection() as conn:
         await queries.add_allowed_user(conn, 111222333, added_by=5606522749, note="Student")
         assert await queries.is_user_whitelisted(conn, 111222333) is True
-        listed = await queries.list_allowed_users(conn)
+        listed, tot = await queries.list_users(conn, page=0, page_size=10)
+        assert tot == 1
         assert any(r["telegram_id"] == 111222333 for r in listed)
 
     upd_ok, tg_ok = make_update(111222333)
@@ -315,9 +237,9 @@ async def test_auth_middleware_blocks_unauthorized_and_allows_whitelisted(tmp_pa
     assert res2 == "OK"
     assert called == [False]
 
-    # 3. Remove from DB whitelist -> blocked again
+    # 3. Remove via delete_user -> blocked again
     async with test_db.get_connection() as conn:
-        removed = await queries.remove_allowed_user(conn, 111222333)
+        removed = await queries.delete_user(conn, 111222333)
         assert removed is True
         assert await queries.is_user_whitelisted(conn, 111222333) is False
 
@@ -414,9 +336,10 @@ async def test_unified_users_fullname_and_detail_ui(tmp_path: Path):
         assert details["tg_username"] == "nodira_u"
         assert details["is_allowed"] == 1
 
-    # Unified Users keyboard has Add ID button + full-name user button pointing to user_view
+    # Unified Users keyboard has Add ID & Delete by ID buttons + full-name user button pointing to user_view
     users_kb = get_admin_users_kb(items, page=0, total=total, page_size=8, lang="uz")
-    assert users_kb.inline_keyboard[0][0].callback_data == "adm:wl_add"
+    top_cbs = [btn.callback_data for btn in users_kb.inline_keyboard[0]]
+    assert top_cbs == ["adm:user_add", "adm:user_del_id"]
     user_btn = users_kb.inline_keyboard[1][0]
     assert user_btn.text == "👤 Nodira Usmonovna"
     assert user_btn.callback_data == f"adm:user_view:{uid}:0"
@@ -442,9 +365,23 @@ async def test_unified_users_fullname_and_detail_ui(tmp_path: Path):
     assert "Nodira Usmonovna" in sent_text
     assert str(uid) in sent_text
 
-    # Deleting user removes both user record and whitelist access
+    # Delete user by sending ID text (also skips admin ID and reports missing ID)
+    from bot.handlers.admin import process_admin_user_del_id
+    mock_state = MagicMock()
+    mock_state.clear = AsyncMock()
+    del_msg = MagicMock(spec=Message)
+    del_msg.text = f"{uid}\n5606522749\n999998888"
+    del_msg.from_user = TgUser(id=5606522749, is_bot=False, first_name="Admin")
+    del_msg.bot = mock_bot
+    del_msg.answer = AsyncMock()
+
+    await process_admin_user_del_id(del_msg, state=mock_state, db=db, is_admin=True, lang="uz")
+    assert del_msg.answer.called
+    reply_txt = del_msg.answer.call_args.args[0]
+    assert str(uid) in reply_txt
+    assert "5606522749" in reply_txt  # Admin ID skipped cleanly
+
     async with db.get_connection() as conn:
-        assert await queries.delete_user(conn, uid) is True
         assert await queries.is_user_whitelisted(conn, uid) is False
         assert await queries.count_users(conn) == 0
 

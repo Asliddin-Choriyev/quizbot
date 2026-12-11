@@ -33,15 +33,9 @@ async def handle_start_quiz(callback: CallbackQuery, db: Database, lang: str = "
 
 @router.poll_answer()
 async def handle_poll_answer(poll_answer: PollAnswer, db: Database, lang: str = "uz"):
-    """Handle instant answer clicks on native Telegram Quiz Polls (both private and group)."""
-    # 1. Process individual session
+    """Handle instant answer clicks on native Telegram Quiz Polls."""
     engine = QuizEngine(bot=poll_answer.bot, db=db)
     await engine.process_poll_answer(poll_answer, lang=lang)
-
-    # 2. Process group competition
-    from bot.services.group_engine import GroupQuizEngine
-    group_engine = GroupQuizEngine(bot=poll_answer.bot, db=db)
-    await group_engine.process_group_poll_answer(poll_answer)
 
 @router.callback_query(F.data.startswith("quiz:pause:"))
 async def handle_pause_quiz(callback: CallbackQuery, db: Database, lang: str = "uz"):

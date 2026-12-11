@@ -216,34 +216,6 @@ def get_quiz_paused_kb(session_id: int, lang: str = "uz") -> InlineKeyboardMarku
     )
 
 # ==========================================
-# GROUP COMPETITION KEYBOARDS
-# ==========================================
-
-def get_group_lobby_kb(comp_id: int, lang: str = "uz") -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text=t("btn_join_group", lang), callback_data=f"gjoin:{comp_id}")
-            ],
-            [
-                InlineKeyboardButton(text=t("btn_start_group_now", lang), callback_data=f"gstart:{comp_id}")
-            ]
-        ]
-    )
-
-def get_group_question_kb(comp_id: int, question_id: int, options: List[QuestionOption]) -> InlineKeyboardMarkup:
-    rows = []
-    # Grid of 2x2 or 4 rows
-    for opt in options:
-        btn_text = f"{opt.option_label}) {opt.option_text}"
-        if len(btn_text) > 35:
-            btn_text = btn_text[:32] + "..."
-        rows.append([
-            InlineKeyboardButton(text=btn_text, callback_data=f"gans:{comp_id}:{question_id}:{opt.option_label}")
-        ])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-# ==========================================
 # ADMIN PANEL KEYBOARDS
 # ==========================================
 
@@ -286,7 +258,10 @@ def _format_wl_display_name(item: dict) -> str:
 
 def get_admin_users_kb(users: list, page: int = 0, total: int = 0, page_size: int = 8, lang: str = "uz") -> InlineKeyboardMarkup:
     rows = [
-        [InlineKeyboardButton(text="➕ ID qo'shish" if lang == "uz" else "➕ Add ID(s)", callback_data="adm:wl_add")]
+        [
+            InlineKeyboardButton(text="➕ ID qo'shish" if lang == "uz" else "➕ Add ID", callback_data="adm:user_add"),
+            InlineKeyboardButton(text="➖ ID o'chirish" if lang == "uz" else "➖ Delete by ID", callback_data="adm:user_del_id")
+        ]
     ]
     for u in users:
         name = _format_wl_display_name(u)
