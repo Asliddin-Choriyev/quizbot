@@ -10,6 +10,7 @@ imports/
 *.log
 data/*.db-wal
 data/*.db-shm
+data/live_quizbot.db
 data/test_*.db
 data/backups/
 

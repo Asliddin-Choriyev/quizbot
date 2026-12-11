@@ -9,7 +9,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import BotCommand, BotCommandScopeDefault
 
 import config
-from bot.database.db import Database
+from bot.database.db import Database, ensure_live_db
 from bot.middlewares.db_session import DatabaseMiddleware
 from bot.middlewares.auth import UserMiddleware
 from bot.handlers.admin import router as admin_router
@@ -57,7 +57,8 @@ async def main():
         logger.error("=" * 60)
         sys.exit(1)
 
-    # Initialize Database
+    # Initialize Database (bootstrap runtime DB from seed DB only if missing)
+    ensure_live_db(config.DB_PATH, config.SEED_DB_PATH)
     db = Database(config.DB_PATH)
     await db.init()
 

@@ -249,6 +249,7 @@ def get_group_question_kb(comp_id: int, question_id: int, options: List[Question
 
 def get_admin_menu_kb(lang: str = "uz") -> InlineKeyboardMarkup:
     users_btn = "👥 Foydalanuvchilar" if lang == "uz" else "👥 Users"
+    restore_btn = "📥 Bazani tiklash" if lang == "uz" else "📥 Restore DB"
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
@@ -264,6 +265,7 @@ def get_admin_menu_kb(lang: str = "uz") -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text=t("btn_admin_backup", lang), callback_data="adm:backup")
             ],
             [
+                InlineKeyboardButton(text=restore_btn, callback_data="adm:restore"),
                 InlineKeyboardButton(text="◀️ Main Menu", callback_data="main:menu")
             ]
         ]

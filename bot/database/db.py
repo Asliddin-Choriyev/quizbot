@@ -170,6 +170,20 @@ CREATE INDEX IF NOT EXISTS idx_group_comp_chat ON group_competitions(chat_id, st
 CREATE INDEX IF NOT EXISTS idx_group_ans_comp ON group_answers(competition_id, question_id);
 """
 
+def ensure_live_db(db_path: Path, seed_db_path: Optional[Path] = None) -> bool:
+    """Bootstrap runtime DB from git-tracked seed DB only when live DB does not exist yet."""
+    db_path = Path(db_path)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    if db_path.exists():
+        return False
+    if seed_db_path:
+        seed_db_path = Path(seed_db_path)
+        if seed_db_path.exists() and seed_db_path.resolve() != db_path.resolve():
+            shutil.copy2(seed_db_path, db_path)
+            logger.info(f"Initialized live database {db_path} from seed {seed_db_path}")
+            return True
+    return False
+
 class Database:
     def __init__(self, db_path: Path):
         self.db_path = Path(db_path)

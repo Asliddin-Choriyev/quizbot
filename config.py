@@ -32,7 +32,28 @@ if admin_ids_raw:
                 ADMIN_IDS.append(uid_int)
 
 # Database settings
-DB_PATH = Path(os.getenv("DB_PATH", str(DATA_DIR / "quizbot.db")))
+SEED_DB_PATH = DATA_DIR / "quizbot.db"
+
+def resolve_db_path() -> Path:
+    """Resolve runtime SQLite path outside git-tracked quizbot.db so redeploys never wipe users."""
+    raw = os.getenv("DB_PATH", "").strip()
+    if raw:
+        candidate = Path(raw)
+        if not candidate.is_absolute():
+            candidate = BASE_DIR / candidate
+        # Never write live runtime data into git-tracked data/quizbot.db
+        if candidate.resolve() == SEED_DB_PATH.resolve():
+            return DATA_DIR / "live_quizbot.db"
+        return candidate
+
+    for env_dir in ("RAILWAY_VOLUME_MOUNT_PATH", "RENDER_DISK_PATH"):
+        vol = os.getenv(env_dir, "").strip()
+        if vol:
+            return Path(vol) / "quizbot.db"
+
+    return DATA_DIR / "live_quizbot.db"
+
+DB_PATH = resolve_db_path()
 
 # Default preferences
 DEFAULT_LANGUAGE = os.getenv("DEFAULT_LANGUAGE", "uz").strip().lower()

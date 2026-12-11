@@ -1,6 +1,8 @@
 import asyncio
 import os
 import re
+import shutil
+import sqlite3
 import uuid
 import logging
 from pathlib import Path
@@ -72,6 +74,9 @@ class ImportFileStates(StatesGroup):
 
 class WhitelistStates(StatesGroup):
     waiting_ids = State()
+
+class RestoreDbStates(StatesGroup):
+    waiting_file = State()
 
 # Guard: Ensure only admins can execute these handlers
 @router.message(Command("admin"))
@@ -704,6 +709,85 @@ async def cb_backup_db(callback: CallbackQuery, db: Database, is_admin: bool = F
         caption="💾 <b>SQLite Database Backup</b>\nSafely exported without locking active sessions.",
         parse_mode="HTML"
     )
+
+@router.callback_query(F.data == "adm:restore")
+async def cb_restore_db(callback: CallbackQuery, state: FSMContext, is_admin: bool = False, lang: str = "uz"):
+    if not is_admin:
+        await callback.answer(t("admin_not_authorized", lang), show_alert=True)
+        return
+    await state.set_state(RestoreDbStates.waiting_file)
+    prompt = (
+        "📥 <b>Bazani zaxira nusxadan tiklash</b>\n\n"
+        "Oldin saqlab qo'ygan <code>.db</code> (<code>quizbot_backup_*.db</code>) faylni yuboring.\n"
+        "Bekor qilish uchun /cancel yozing."
+        if lang == "uz" else
+        "📥 <b>Restore Database from Backup</b>\n\n"
+        "Send a previously exported <code>.db</code> backup file, or /cancel to abort."
+    )
+    await callback.message.answer(prompt, parse_mode="HTML")
+    await callback.answer()
+
+@router.message(RestoreDbStates.waiting_file)
+async def process_restore_db(message: Message, state: FSMContext, db: Database, is_admin: bool = False, lang: str = "uz"):
+    if not is_admin:
+        await state.clear()
+        return
+
+    if message.text and message.text.strip().lower() in ("/cancel", "cancel", "bekor"):
+        await state.clear()
+        await message.answer("❌ Bekor qilindi." if lang == "uz" else "❌ Cancelled.")
+        return
+
+    doc = message.document
+    if not doc or not (doc.file_name or "").lower().endswith(".db"):
+        await message.reply("⚠️ Iltimos, .db kengaytmali SQLite backup fayl yuboring yoki /cancel yozing.")
+        return
+
+    tmp_path = config.BACKUP_DIR / f"restore_{uuid.uuid4().hex}.db"
+    try:
+        file_info = await message.bot.get_file(doc.file_id)
+        await message.bot.download_file(file_info.file_path, destination=tmp_path)
+
+        with sqlite3.connect(str(tmp_path)) as test_conn:
+            tables = {
+                r[0]
+                for r in test_conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+            }
+        if not {"users", "quizzes", "questions"}.issubset(tables):
+            await message.reply("❌ Yaroqsiz baza fayli (kerakli jadvallar topilmadi).")
+            return
+
+        if config.DB_PATH.exists():
+            await db.backup(config.BACKUP_DIR)
+
+        for suffix in ("-wal", "-shm"):
+            sidecar = Path(str(config.DB_PATH) + suffix)
+            if sidecar.exists():
+                sidecar.unlink()
+
+        shutil.copy2(tmp_path, config.DB_PATH)
+        await db.init()
+
+        async with db.get_connection() as conn:
+            q_cnt = await queries.count_quizzes(conn)
+            u_cnt = await queries.count_users(conn)
+
+        await state.clear()
+        await message.answer(
+            f"✅ <b>Baza muvaffaqiyatli tiklandi!</b>\n\n"
+            f"📚 Testlar: <b>{q_cnt}</b> ta\n"
+            f"👥 Foydalanuvchilar: <b>{u_cnt}</b> ta",
+            parse_mode="HTML"
+        )
+    except Exception as e:
+        logger.exception(f"Error restoring DB: {e}")
+        await message.reply(f"❌ Bazani tiklashda xatolik yuz berdi: {e}")
+    finally:
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except Exception:
+                pass
 
 # ==========================================
 # USER MANAGEMENT & EXPORTS
