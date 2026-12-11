@@ -153,6 +153,8 @@ CREATE TABLE IF NOT EXISTS group_answers (
 CREATE TABLE IF NOT EXISTS allowed_users (
     telegram_id INTEGER PRIMARY KEY,
     note TEXT,
+    tg_full_name TEXT,
+    tg_username TEXT,
     added_by INTEGER,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -188,6 +190,14 @@ class Database:
                     await conn.execute("ALTER TABLE users ADD COLUMN phone_number TEXT")
                 if "student_group" not in cols:
                     await conn.execute("ALTER TABLE users ADD COLUMN student_group TEXT")
+            # Automatic schema migration for allowed_users table
+            async with conn.execute("PRAGMA table_info(allowed_users)") as cursor:
+                au_rows = await cursor.fetchall()
+                au_cols = {r[1] for r in au_rows}
+                if "tg_full_name" not in au_cols:
+                    await conn.execute("ALTER TABLE allowed_users ADD COLUMN tg_full_name TEXT")
+                if "tg_username" not in au_cols:
+                    await conn.execute("ALTER TABLE allowed_users ADD COLUMN tg_username TEXT")
             await conn.commit()
             logger.info(f"Database initialized at {self.db_path}")
 

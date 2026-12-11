@@ -385,6 +385,59 @@ async def test_subject_navigation_and_natural_sorting(tmp_path: Path):
     assert "main:menu" in page_cbs
 
 
+@pytest.mark.asyncio
+async def test_whitelist_fullname_resolution_and_detail_ui(tmp_path: Path):
+    from aiogram.types import CallbackQuery, Message
+    from bot.keyboards.inline import get_admin_whitelist_kb, get_admin_wl_detail_kb
+    from bot.handlers.admin import _resolve_missing_tg_names, cb_admin_wl_view
+
+    db = Database(tmp_path / "wl_ui_test.db")
+    await db.init()
+
+    uid = 7819546644
+    async with db.get_connection() as conn:
+        await queries.add_allowed_user(conn, uid, added_by=5606522749)
+        items = await queries.list_allowed_users(conn)
+
+        # Mock bot.get_chat returning Telegram full name + username
+        mock_bot = MagicMock()
+        mock_chat = MagicMock(first_name="Nodira", last_name="Usmonovna", username="nodira_u")
+        mock_bot.get_chat = AsyncMock(return_value=mock_chat)
+
+        await _resolve_missing_tg_names(mock_bot, conn, items)
+        fetched = await queries.get_allowed_user(conn, uid)
+        assert fetched["tg_full_name"] == "Nodira Usmonovna"
+        assert fetched["tg_username"] == "nodira_u"
+
+    # Whitelist keyboard shows full name (not raw delete button) and opens wl_view
+    wl_kb = get_admin_whitelist_kb([fetched], page=0, lang="uz")
+    user_btn = wl_kb.inline_keyboard[1][0]
+    assert user_btn.text == "👤 Nodira Usmonovna"
+    assert user_btn.callback_data == f"adm:wl_view:{uid}:0"
+
+    # Detail keyboard shows delete button + back button
+    det_kb = get_admin_wl_detail_kb(uid, page=0, lang="uz")
+    det_cbs = [btn.callback_data for row in det_kb.inline_keyboard for btn in row]
+    assert f"adm:wl_del:{uid}:0" in det_cbs
+    assert "adm:whitelist:0" in det_cbs
+
+    # Clicking user opens detail view containing full name + ID + delete button
+    mock_msg = MagicMock(spec=Message)
+    mock_msg.edit_text = AsyncMock()
+    mock_cb = MagicMock(spec=CallbackQuery)
+    mock_cb.data = f"adm:wl_view:{uid}:0"
+    mock_cb.bot = mock_bot
+    mock_cb.message = mock_msg
+    mock_cb.answer = AsyncMock()
+
+    await cb_admin_wl_view(mock_cb, db=db, is_admin=True, lang="uz")
+    assert mock_msg.edit_text.called
+    sent_text = mock_msg.edit_text.call_args.args[0]
+    assert "Nodira Usmonovna" in sent_text
+    assert str(uid) in sent_text
+
+
+
 
 
 

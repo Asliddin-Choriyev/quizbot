@@ -1,3 +1,4 @@
+import asyncio
 import os
 import re
 import uuid
@@ -29,7 +30,8 @@ from bot.keyboards.inline import (
     get_admin_user_detail_kb,
     get_admin_user_delete_confirm_kb,
     get_admin_clear_users_confirm_kb,
-    get_admin_whitelist_kb
+    get_admin_whitelist_kb,
+    get_admin_wl_detail_kb
 )
 from bot.services.importer import (
     parse_import_file,
@@ -909,30 +911,64 @@ def _format_whitelist_text(db_users: list, lang: str = "uz") -> str:
     static_str = ", ".join(f"<code>{uid}</code>" for uid in sorted(config.ALLOWED_USER_IDS - set(config.ADMIN_IDS)))
     if lang == "uz":
         lines = [
-            "🔐 <b>Botdan foydalanishga ruxsat etilgan ID lar</b>\n",
+            "🔐 <b>Botdan foydalanishga ruxsat etilgan foydalanuvchilar</b>\n",
             f"👑 <b>Adminlar:</b> {admins_str}",
         ]
         if static_str:
             lines.append(f"📌 <b>Asosiy ro'yxat (config):</b> {static_str}")
-        lines.append(f"\n📋 <b>Admin panel orqali qo'shilganlar ({len(db_users)} ta):</b>")
+        lines.append(f"\n📋 <b>Ruxsatli ro'yxat ({len(db_users)} ta):</b>")
         if not db_users:
-            lines.append("<i>Hozircha qo'shilgan ID yo'q.</i>")
+            lines.append("<i>Hozircha qo'shilgan foydalanuvchi yo'q.</i>")
         else:
-            lines.append("<i>O'chirish uchun pastdagi kerakli ID tugmasini bosing:</i>")
+            lines.append("<i>ID raqamini ko'rish va o'chirish uchun foydalanuvchini tanlang:</i>")
         return "\n".join(lines)
 
     lines = [
-        "🔐 <b>Allowed User IDs</b>\n",
+        "🔐 <b>Allowed Users</b>\n",
         f"👑 <b>Admins:</b> {admins_str}",
     ]
     if static_str:
         lines.append(f"📌 <b>Static list (config):</b> {static_str}")
-    lines.append(f"\n📋 <b>Added via Admin Panel ({len(db_users)}):</b>")
+    lines.append(f"\n📋 <b>Allowed list ({len(db_users)}):</b>")
     if not db_users:
         lines.append("<i>No dynamic IDs added yet.</i>")
     else:
-        lines.append("<i>Click an ID button below to remove access:</i>")
+        lines.append("<i>Select a user below to view their ID or remove access:</i>")
     return "\n".join(lines)
+
+async def _resolve_missing_tg_names(bot, conn, items: list[dict]) -> None:
+    """Fetch Telegram full_name and username via get_chat for entries missing a cached name."""
+    missing = [
+        it for it in items
+        if not (it.get("first_name") or it.get("last_name") or it.get("tg_full_name"))
+    ]
+    if not missing:
+        return
+
+    async def _fetch_one(item: dict):
+        uid = item["telegram_id"]
+        try:
+            chat = await bot.get_chat(uid)
+            full_name = " ".join(filter(None, [getattr(chat, "first_name", None), getattr(chat, "last_name", None)])).strip()
+            uname = getattr(chat, "username", None)
+            if full_name or uname:
+                return uid, full_name or None, uname or None
+        except Exception:
+            pass
+        return uid, None, None
+
+    results = await asyncio.gather(*[_fetch_one(it) for it in missing], return_exceptions=True)
+    for res in results:
+        if isinstance(res, tuple):
+            uid, full_name, uname = res
+            if full_name or uname:
+                await queries.update_allowed_user_tg_info(conn, uid, tg_full_name=full_name, tg_username=uname)
+                for it in items:
+                    if it["telegram_id"] == uid:
+                        if full_name:
+                            it["tg_full_name"] = full_name
+                        if uname:
+                            it["tg_username"] = uname
 
 @router.callback_query(F.data.startswith("adm:whitelist:"))
 async def cb_admin_whitelist(callback: CallbackQuery, db: Database, is_admin: bool = False, lang: str = "uz"):
@@ -941,15 +977,74 @@ async def cb_admin_whitelist(callback: CallbackQuery, db: Database, is_admin: bo
         return
 
     page = int(callback.data.split(":")[2])
+    page_size = 8
     async with db.get_connection() as conn:
         db_users = await queries.list_allowed_users(conn)
+        page_slice = db_users[page * page_size:(page + 1) * page_size]
+        await _resolve_missing_tg_names(callback.bot, conn, page_slice)
 
     text = _format_whitelist_text(db_users, lang=lang)
-    kb = get_admin_whitelist_kb(db_users, page=page, lang=lang)
+    kb = get_admin_whitelist_kb(db_users, page=page, page_size=page_size, lang=lang)
     try:
         await callback.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
     except Exception:
         await callback.message.answer(text, reply_markup=kb, parse_mode="HTML")
+    await callback.answer()
+
+@router.callback_query(F.data.startswith("adm:wl_view:"))
+async def cb_admin_wl_view(callback: CallbackQuery, db: Database, is_admin: bool = False, lang: str = "uz"):
+    if not is_admin:
+        await callback.answer(t("admin_not_authorized", lang), show_alert=True)
+        return
+
+    parts = callback.data.split(":")
+    uid = int(parts[2])
+    page = int(parts[3]) if len(parts) > 3 else 0
+
+    async with db.get_connection() as conn:
+        item = await queries.get_allowed_user(conn, uid)
+        if not item:
+            await callback.answer("Foydalanuvchi ro'yxatda topilmadi.", show_alert=True)
+            return
+        await _resolve_missing_tg_names(callback.bot, conn, [item])
+
+    tg_full = " ".join(filter(None, [item.get("first_name"), item.get("last_name")])).strip()
+    if not tg_full:
+        tg_full = (item.get("tg_full_name") or "").strip()
+    uname = item.get("username") or item.get("tg_username")
+    real_name = (item.get("real_name") or "").strip()
+    note = (item.get("note") or "").strip()
+
+    if lang == "uz":
+        lines = [
+            "👤 <b>Ruxsatli foydalanuvchi ma'lumotlari</b>\n",
+            f"📝 Telegram ismi: <b>{escape_html(tg_full) if tg_full else '<i>Aniqlanmadi (botga hali kirmagan)</i>'}</b>",
+        ]
+        if uname:
+            lines.append(f"🔗 Username: @{escape_html(uname)}")
+        if real_name:
+            lines.append(f"🎓 Profil F.I.SH.: <b>{escape_html(real_name)}</b>")
+        if note:
+            lines.append(f"📌 Izoh: {escape_html(note)}")
+        lines.append(f"🆔 Telegram ID: <code>{uid}</code>")
+    else:
+        lines = [
+            "👤 <b>Allowed User Details</b>\n",
+            f"📝 Telegram Name: <b>{escape_html(tg_full) if tg_full else '<i>Unknown (has not started bot yet)</i>'}</b>",
+        ]
+        if uname:
+            lines.append(f"🔗 Username: @{escape_html(uname)}")
+        if real_name:
+            lines.append(f"🎓 Full Name: <b>{escape_html(real_name)}</b>")
+        if note:
+            lines.append(f"📌 Note: {escape_html(note)}")
+        lines.append(f"🆔 Telegram ID: <code>{uid}</code>")
+
+    kb = get_admin_wl_detail_kb(uid, page=page, lang=lang)
+    try:
+        await callback.message.edit_text("\n".join(lines), reply_markup=kb, parse_mode="HTML")
+    except Exception:
+        await callback.message.answer("\n".join(lines), reply_markup=kb, parse_mode="HTML")
     await callback.answer()
 
 @router.callback_query(F.data == "adm:wl_add")
@@ -1018,6 +1113,7 @@ async def process_admin_wl_add(message: Message, state: FSMContext, db: Database
         for uid, note in entries:
             await queries.add_allowed_user(conn, uid, added_by=message.from_user.id, note=note)
         db_users = await queries.list_allowed_users(conn)
+        await _resolve_missing_tg_names(message.bot, conn, db_users[:8])
 
     added_msg = (
         f"✅ <b>{len(entries)}</b> ta ID ruxsatli ro'yxatga qo'shildi.\n\n"
@@ -1034,17 +1130,23 @@ async def cb_admin_wl_del(callback: CallbackQuery, db: Database, is_admin: bool 
         await callback.answer(t("admin_not_authorized", lang), show_alert=True)
         return
 
-    uid = int(callback.data.split(":")[2])
+    parts = callback.data.split(":")
+    uid = int(parts[2])
+    page = int(parts[3]) if len(parts) > 3 else 0
+    page_size = 8
     async with db.get_connection() as conn:
         await queries.remove_allowed_user(conn, uid)
         db_users = await queries.list_allowed_users(conn)
+        if page > 0 and page * page_size >= len(db_users):
+            page = max(0, (len(db_users) - 1) // page_size)
+        await _resolve_missing_tg_names(callback.bot, conn, db_users[page * page_size:(page + 1) * page_size])
 
     await callback.answer(
         f"🗑 {uid} ro'yxatdan o'chirildi." if lang == "uz" else f"🗑 Removed {uid}.",
         show_alert=True
     )
     text = _format_whitelist_text(db_users, lang=lang)
-    kb = get_admin_whitelist_kb(db_users, page=0, lang=lang)
+    kb = get_admin_whitelist_kb(db_users, page=page, page_size=page_size, lang=lang)
     try:
         await callback.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
     except Exception:

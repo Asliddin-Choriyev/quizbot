@@ -1192,25 +1192,70 @@ async def add_allowed_user(
     conn: aiosqlite.Connection,
     telegram_id: int,
     added_by: Optional[int] = None,
-    note: Optional[str] = None
+    note: Optional[str] = None,
+    tg_full_name: Optional[str] = None,
+    tg_username: Optional[str] = None
 ) -> bool:
     async with conn.execute(
         """
-        INSERT INTO allowed_users (telegram_id, note, added_by)
-        VALUES (?, ?, ?)
+        INSERT INTO allowed_users (telegram_id, note, tg_full_name, tg_username, added_by)
+        VALUES (?, ?, ?, ?, ?)
         ON CONFLICT(telegram_id) DO UPDATE SET
             note = COALESCE(excluded.note, allowed_users.note),
+            tg_full_name = COALESCE(excluded.tg_full_name, allowed_users.tg_full_name),
+            tg_username = COALESCE(excluded.tg_username, allowed_users.tg_username),
             added_by = COALESCE(excluded.added_by, allowed_users.added_by)
         """,
-        (telegram_id, note, added_by)
+        (telegram_id, note, tg_full_name, tg_username, added_by)
     ):
         await conn.commit()
     return True
+
+async def update_allowed_user_tg_info(
+    conn: aiosqlite.Connection,
+    telegram_id: int,
+    tg_full_name: Optional[str] = None,
+    tg_username: Optional[str] = None
+) -> None:
+    await conn.execute(
+        """
+        UPDATE allowed_users
+        SET tg_full_name = COALESCE(?, tg_full_name),
+            tg_username = COALESCE(?, tg_username)
+        WHERE telegram_id = ?
+        """,
+        (tg_full_name, tg_username, telegram_id)
+    )
+    await conn.commit()
 
 async def remove_allowed_user(conn: aiosqlite.Connection, telegram_id: int) -> bool:
     async with conn.execute("DELETE FROM allowed_users WHERE telegram_id = ?", (telegram_id,)) as cursor:
         await conn.commit()
         return cursor.rowcount > 0
+
+async def get_allowed_user(conn: aiosqlite.Connection, telegram_id: int) -> Optional[Dict[str, Any]]:
+    conn.row_factory = aiosqlite.Row
+    async with conn.execute(
+        """
+        SELECT
+            a.telegram_id,
+            a.note,
+            a.tg_full_name,
+            a.tg_username,
+            a.added_by,
+            a.created_at,
+            u.username,
+            u.first_name,
+            u.last_name,
+            u.real_name
+        FROM allowed_users a
+        LEFT JOIN users u ON u.telegram_id = a.telegram_id
+        WHERE a.telegram_id = ?
+        """,
+        (telegram_id,)
+    ) as cursor:
+        row = await cursor.fetchone()
+        return dict(row) if row else None
 
 async def list_allowed_users(conn: aiosqlite.Connection) -> List[Dict[str, Any]]:
     conn.row_factory = aiosqlite.Row
@@ -1219,6 +1264,8 @@ async def list_allowed_users(conn: aiosqlite.Connection) -> List[Dict[str, Any]]
         SELECT
             a.telegram_id,
             a.note,
+            a.tg_full_name,
+            a.tg_username,
             a.added_by,
             a.created_at,
             u.username,

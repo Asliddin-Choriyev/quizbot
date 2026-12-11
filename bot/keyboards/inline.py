@@ -271,6 +271,19 @@ def get_admin_menu_kb(lang: str = "uz") -> InlineKeyboardMarkup:
         ]
     )
 
+def _format_wl_display_name(item: dict) -> str:
+    tg_full = " ".join(filter(None, [item.get("first_name"), item.get("last_name")])).strip()
+    if not tg_full:
+        tg_full = (item.get("tg_full_name") or "").strip()
+    uname = item.get("username") or item.get("tg_username")
+    return (
+        tg_full
+        or (item.get("real_name") or "").strip()
+        or (f"@{uname}" if uname else "")
+        or (item.get("note") or "").strip()
+        or f"ID: {item['telegram_id']}"
+    )
+
 def get_admin_whitelist_kb(
     db_users: list,
     page: int = 0,
@@ -284,11 +297,11 @@ def get_admin_whitelist_kb(
     slice_users = db_users[page * page_size:(page + 1) * page_size]
     for item in slice_users:
         uid = item["telegram_id"]
-        label = item.get("real_name") or item.get("first_name") or (f"@{item['username']}" if item.get("username") else "") or (item.get("note") or "")
-        btn_text = f"🗑 {uid} ({label})" if label else f"🗑 {uid}"
+        label = _format_wl_display_name(item)
+        btn_text = f"👤 {label}"
         if len(btn_text) > 40:
             btn_text = btn_text[:37] + "..."
-        rows.append([InlineKeyboardButton(text=btn_text, callback_data=f"adm:wl_del:{uid}")])
+        rows.append([InlineKeyboardButton(text=btn_text, callback_data=f"adm:wl_view:{uid}:{page}")])
 
     nav = []
     if page > 0:
@@ -300,6 +313,16 @@ def get_admin_whitelist_kb(
 
     rows.append([InlineKeyboardButton(text="◀️ Admin Menu", callback_data="adm:menu")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+def get_admin_wl_detail_kb(uid: int, page: int = 0, lang: str = "uz") -> InlineKeyboardMarkup:
+    del_btn = "🗑 Ruxsatni o'chirish" if lang == "uz" else "🗑 Remove Access"
+    back_btn = "◀️ Orqaga" if lang == "uz" else "◀️ Back"
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text=del_btn, callback_data=f"adm:wl_del:{uid}:{page}")],
+            [InlineKeyboardButton(text=back_btn, callback_data=f"adm:whitelist:{page}")]
+        ]
+    )
 
 def get_admin_users_kb(users: list, page: int = 0, total: int = 0, page_size: int = 8, lang: str = "uz") -> InlineKeyboardMarkup:
     rows = []
